@@ -6,7 +6,6 @@ from pathlib import Path
 
 from figure_style import COLORS, SANS, new_figure, style_axes
 from matplotlib import pyplot as plt
-from matplotlib.lines import Line2D
 from matplotlib.ticker import PercentFormatter
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +39,7 @@ def finish_readable(fig, note, source, filename):
     """Use the template margins with extra space around the enlarged footer."""
     layout = fig._layout
     left, right = layout["left"], layout["right"]
-    footer_scale = layout["u"] * 1.45
+    footer_scale = layout["u"] * 1.2
     ax = layout["ax"]
     fig.canvas.draw()
     labels = ax.get_tightbbox(fig.canvas.get_renderer())
@@ -50,13 +49,12 @@ def finish_readable(fig, note, source, filename):
         ax.set_position([pos.x0 + overflow, pos.y0, pos.width - overflow, pos.height])
 
     if note:
-        fig.text(left, 0.169, "Note: " + note, fontsize=8.6 * footer_scale,
+        fig.text(left, 0.150, "Note: " + note, fontsize=8.6 * footer_scale,
                  color=COLORS["dek"], family=SANS, va="top")
-    fig.text(left, 0.122, "Source: " + source, fontsize=8.6 * footer_scale,
-             color=COLORS["muted"], family=SANS, va="top")
-    fig.text(left, 0.071, CREDIT, fontsize=8.8 * footer_scale, fontweight="bold",
+    fig.text(left, 0.112, "Source: " + source, fontsize=8.6 * footer_scale,
+             color=COLORS["dek"], family=SANS, va="top")
+    fig.text(left, 0.070, CREDIT, fontsize=8.6 * footer_scale, fontweight="bold",
              color=COLORS["ink"], family=SANS, va="top")
-    fig.add_artist(Line2D([left, right], [0.022, 0.022], color=COLORS["ink"], lw=0.8 * layout["u"]))
     fig.savefig(VALIDATION / filename, dpi=fig.dpi, facecolor="white")
     plt.close(fig)
 
