@@ -18,13 +18,12 @@
     ["robust", "Budget-only interval", "Interval based on a worst-case error variance within the overlap budget."]
   ];
   const palette = {
-    grid: "#e7dcd6",
-    axis: "#ad9a9d",
-    rule: "#886f7b",
-    wine: "#952b56",
-    teal: "#1a675c",
-    compare: "#905110",
-    floor: "#345d79"
+    grid: "#e5e5e5",
+    axis: "#777777",
+    rule: "#777777",
+    main: "#006699",
+    reference: "#333333",
+    compare: "#949d48"
   };
 
   if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
@@ -140,17 +139,17 @@
 
   function plot(row, comparator) {
     const width = Math.max(260, Math.round(chart.getBoundingClientRect().width));
-    const height = width < 430 ? 230 : 252;
-    const bounds = {left: 43, right: width - 17, top: 14, bottom: height - 45};
+    const height = width < 480 ? 250 : 334;
+    const bounds = {left: 51, right: width - 15, top: 14, bottom: height - 41};
     const coverageMode = mode === "coverage";
     const series = coverageMode ? [
       {rows: comparator, value: independentCoverage, color: palette.compare, weight: 2, dash: "6 5"},
-      {rows: activeGroup, value: oracleCoverage, color: palette.teal, weight: 2},
-      {rows: activeGroup, value: independentCoverage, color: palette.wine, weight: 2.8}
+      {rows: activeGroup, value: oracleCoverage, color: palette.reference, weight: 1.5},
+      {rows: activeGroup, value: independentCoverage, color: palette.main, weight: 2.1}
     ] : [
-      {rows: activeGroup, value: oracleGain, color: palette.teal, weight: 2},
-      {rows: activeGroup, value: independentGain, color: palette.wine, weight: 2.8},
-      {rows: activeGroup, value: floorGain, color: palette.floor, weight: 2.4, dash: "5 4"}
+      {rows: activeGroup, value: independentGain, color: palette.reference, weight: 1.5, dash: "5 4"},
+      {rows: activeGroup, value: oracleGain, color: palette.compare, weight: 1.8},
+      {rows: activeGroup, value: floorGain, color: palette.main, weight: 2.1}
     ];
     const values = series.flatMap((item) => item.rows.map(item.value)).filter(finite);
     const lo = coverageMode ? coverageLo : 0;
@@ -201,39 +200,42 @@
     layers.push(makeSvg("line", {x1: selectedX, x2: selectedX, y1: bounds.top, y2: bounds.bottom,
       "stroke-dasharray": "3 4", stroke: palette.axis}));
     for (const item of series.filter((item) => item.rows === activeGroup && finite(item.value(row)))) {
-      layers.push(makeSvg("circle", {cx: selectedX, cy: py(item.value(row)), r: 5, fill: item.color,
-        stroke: "#fffdf8", "stroke-width": 1.7}));
+      layers.push(makeSvg("circle", {cx: selectedX, cy: py(item.value(row)), r: 4.5, fill: item.color,
+        stroke: "#ffffff", "stroke-width": 1.25}));
     }
     const alignRight = row.r > 0.78;
     const labelX = selectedX + (alignRight ? -9 : 9);
     const labelValue = coverageMode ? independentCoverage(row) : floorGain(row);
-    const labelColor = coverageMode ? palette.wine : palette.floor;
     layers.push(makeSvg("text", {x: labelX, y: py(labelValue) - 9, "text-anchor": alignRight ? "end" : "start",
-      style: "fill:" + labelColor + ";stroke:#fffdf8;stroke-width:3;paint-order:stroke", "font-size": 13,
-      "font-weight": 760}, pct(labelValue)));
+      class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"}, pct(labelValue)));
     chart.replaceChildren(description, ...layers);
   }
 
-  function renderChartCallout(row, direction, comparison) {
+  function renderFigureText(row, direction, comparator) {
     const coverageMode = mode === "coverage";
-    const alt = comparison.find((scenario) => Math.abs(scenario.r - row.r) < 1e-12);
-    const readings = coverageMode
-      ? alt && [[direction.label, independentCoverage(row)],
-        [directions.get(alt.direction).label, independentCoverage(alt)]]
-      : [["Known covariance in this direction", oracleGain(row)], ["Minimum across the budget", floorGain(row)]];
-    byId("chart-callout").hidden = !readings;
-    if (!readings) return;
-    fill("chart-callout-title", coverageMode
-      ? "Independence coverage at the same radius" : "Posterior variance saved at the selected radius");
-    const list = byId("chart-readout");
-    list.classList.toggle("is-gain", !coverageMode);
-    list.replaceChildren(...readings.map(([label, value]) => {
-      const cell = document.createElement("span");
-      const shown = document.createElement("strong");
-      shown.textContent = pct(value);
-      cell.append(shown, label);
-      return cell;
-    }));
+    const alt = comparator.find((scenario) => Math.abs(scenario.r - row.r) < 1e-12);
+    const radius = decimal(row.r);
+    const title = coverageMode
+      ? "The independence interval covers " + pct(independentCoverage(row)) + " at r = " + radius + "."
+      : "The minimum gain with known covariance is " + pct(floorGain(row)) + " at r = " + radius + ".";
+    fill("coverage-title", title);
+    fill("direction-note", coverageMode ? "Analytic coverage for nominal " + pct(nominal, 0) + " intervals. " +
+      direction.description : "Fraction of the regional-only posterior variance saved. " +
+      "The minimum varies covariance direction and magnitude within each budget.");
+    const otherDirection = alt ? directions.get(alt.direction).label.toLowerCase() : "";
+    const result = coverageMode
+      ? "With known covariance, coverage is " + pct(oracleCoverage(row)) +
+        (alt ? ", and independence in the " + otherDirection + " gives " +
+          pct(independentCoverage(alt)) + " coverage." : ".")
+      : "At this radius the known-covariance gain in the selected direction is " + pct(oracleGain(row)) + ".";
+    fill("current-result", result);
+    const lineExplanation = coverageMode
+      ? "Blue assumes independence, and the dark line shows the interval using known covariance. " +
+        "The gray reference marks the nominal level." +
+        (alt ? " The dashed olive line assumes independence in the " + otherDirection + "." : "")
+      : "Blue is the minimum over the budget. Olive uses the known covariance in the selected direction. " +
+        "The dashed dark line gives the model’s claim under independence.";
+    fill("figure-caption", lineExplanation);
   }
 
   function render() {
@@ -250,18 +252,7 @@
     fill("target-caption", currentTarget.referenceLabel || currentTarget.label);
     fill("claim", pct(row.independentGain));
     fill("floor", pct(row.guaranteedGain));
-    fill("nominal-tag", pct(nominal, 0));
-    const coverageMode = mode === "coverage";
-    fill("coverage-title", coverageMode ? "Analytic coverage by covariance direction" : "Variance gain across overlap budgets");
-    fill("direction-note", coverageMode ? currentDirection.description :
-      "The minimum varies covariance direction and magnitude within each budget.");
-    fill("independent-key", coverageMode ? "Assume independent" : "Claim under independence");
-    byId("nominal-key").hidden = !coverageMode;
-    byId("floor-key").hidden = coverageMode;
-    byId("comparison-key").hidden = !coverageMode || comparison.length === 0;
-    byId("show-coverage").setAttribute("aria-pressed", coverageMode);
-    byId("show-gain").setAttribute("aria-pressed", !coverageMode);
-    fill("comparison-label", comparison.length ? directions.get(comparisonControl.value).label + " · assume independent" : "");
+    renderFigureText(row, currentDirection, comparison);
     const count = data.replications;
     const simulated = Object.values(row.intervals).some((item) => finite(item?.simCoverage));
     const simulationNote = simulated && finite(count)
@@ -292,7 +283,6 @@
     fill("guarantee-note", note);
     renderTable(row.intervals);
     plot(row, comparison);
-    renderChartCallout(row, currentDirection, comparison);
   }
 
   function renderEvidence() {
@@ -303,6 +293,7 @@
       fill("cchs-benchmark", number(cchs.benchmark));
       fill("cchs-sum", number(cchs.regionalSum));
       fill("cchs-gap", number(Math.abs(gap)));
+      byId("cchs-values").hidden = false;
       const byRounding = finite(cchs.roundingTolerance) && Math.abs(gap) <= cchs.roundingTolerance;
       fill("cchs-note", cchs.note || (byRounding ? "The gap is within rounding tolerance. " : "") +
         "Published intervals anchor the simulation scales. The joint sampling covariance is unspecified.");
@@ -323,13 +314,11 @@
     values.push(...(acs.checks || []));
     const readout = byId("acs-values");
     for (const entry of values) {
-      const item = document.createElement("div");
       const term = document.createElement("dt");
       const def = document.createElement("dd");
       term.textContent = entry.label;
       def.textContent = entry.value;
-      item.append(term, def);
-      readout.append(item);
+      readout.append(term, def);
     }
     if (acs.source) {
       const source = document.createElement("a");
@@ -337,6 +326,21 @@
       source.textContent = acs.source.label || "U.S. Census Bureau source";
       byId("acs-source").append(source);
     }
+  }
+
+  function renderArticleSummary(defaultRow) {
+    fill("intro-nominal", pct(nominal, 0));
+    fill("intro-coverage", pct(independentCoverage(defaultRow)));
+    fill("intro-radius", decimal(defaultRow.r, 2));
+    fill("intro-claim", pct(independentGain(defaultRow)));
+    fill("intro-floor", pct(floorGain(defaultRow)));
+    const allIntervals = data.scenarios.flatMap((scenario) => Object.values(scenario.intervals));
+    const simulated = allIntervals.filter((interval) => finite(interval.simCoverage));
+    const maxDiff = Math.max(...simulated.map((interval) =>
+      Math.abs(interval.simCoverage - interval.analyticCoverage)));
+    fill("validation-results", "The browser data matched " + number(allIntervals.length) +
+      " analytic rows and " + number(simulated.length) + " simulated rows. The largest absolute simulated-versus-analytic " +
+      "coverage difference was " + (100 * maxDiff).toFixed(3) + " percentage points.");
   }
 
   targetControl.addEventListener("change", () => {
@@ -355,7 +359,8 @@
     render();
   });
   for (const [id, selectedMode] of [["show-coverage", "coverage"], ["show-gain", "gain"]]) {
-    byId(id).addEventListener("click", () => {
+    byId(id).addEventListener("change", (event) => {
+      if (!event.target.checked) return;
       mode = selectedMode;
       configureComparison();
       render();
@@ -366,9 +371,10 @@
 
   configureDirections();
   configureRadius();
+  renderArticleSummary(activeGroup[Number(radiusControl.value)]);
   renderEvidence();
   byId("loading").hidden = true;
   byId("explorer").hidden = false;
-  byId("footer").hidden = false;
+  byId("intervals").hidden = false;
   render();
 })();

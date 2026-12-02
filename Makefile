@@ -1,10 +1,11 @@
 R_SCRIPT ?= Rscript
 NODE ?= node
+UV ?= uv
 .DEFAULT_GOAL := all
 .NOTPARALLEL:
-.PHONY: all runtime test validation verify-demo package check install
+.PHONY: all runtime test validation verify-demo figures package check install
 
-all: runtime test validation verify-demo
+all: runtime test validation verify-demo figures
 
 runtime:
 	@$(R_SCRIPT) --vanilla -e 'stopifnot(as.character(getRversion()) == sub("^R=", "", readLines("runtime.lock")[1]))'
@@ -17,6 +18,12 @@ validation: runtime
 
 verify-demo: validation
 	$(NODE) tools/verify-demo.cjs
+
+figures:
+	@mkdir -p .build/matplotlib
+	UV_CACHE_DIR="$(CURDIR)/.build/uv-cache" UV_PROJECT_ENVIRONMENT="$(CURDIR)/.build/figure-env" \
+	  MPLCONFIGDIR="$(CURDIR)/.build/matplotlib" $(UV) run --project analysis/figures --locked --no-python-downloads \
+	  python -B analysis/figures/render.py
 
 package: runtime
 	$(R_SCRIPT) --vanilla tools/package.R build

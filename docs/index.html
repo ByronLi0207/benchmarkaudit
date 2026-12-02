@@ -3,168 +3,170 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Audit what a survey benchmark adds when its sampling errors overlap with regional estimates.">
-  <meta name="theme-color" content="#f5f0e7">
+  <meta name="description" content="Coverage and variance gain when a published survey benchmark shares sampling errors with regional estimates.">
   <title>Benchmark Overlap Audit</title>
+  <link rel="stylesheet" href="article.css">
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
   <script src="audit.js" defer></script>
 </head>
 <body>
-  <div class="shell">
-    <header class="masthead">
-      <div class="wordmark">
-        <span class="mark" aria-hidden="true"><i></i><i></i></span>
-        Benchmark Overlap Audit
-      </div>
-      <nav aria-label="On this page">
-        <a href="#intervals">Intervals</a>
-        <a href="#data">Data and assumptions</a>
-      </nav>
-    </header>
+  <nav class="topbar" aria-label="Page contents">
+    <div>
+      <a class="name" href="#top">Benchmark Overlap Audit</a>
+      <a href="#method">Method</a>
+      <a href="#validation">Validation</a>
+      <a href="#reproduce">Reproduce</a>
+      <a href="#references">References</a>
+    </div>
+  </nav>
+  <main id="top">
+    <h1>Benchmark overlap in small-area estimation</h1>
+    <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
+    <p>A survey can publish estimates for each region and also publish a total. Both releases carry sampling error, and the errors can be correlated when the estimates reuse the same observations. Adding the total as though it were independent can make a regional estimate look more precise than it is. The audit quantifies how much precision a single benchmark can add under a stated bound on that dependence.</p>
+    <p>In the example scaled to British Columbia community belonging counts, the nominal <span id="intro-nominal"></span> independence interval for the provincial total has <strong id="intro-coverage"></strong> analytic coverage along the cancellation direction at <i>r</i> = <span id="intro-radius"></span>. Independence claims a <strong id="intro-claim"></strong> reduction in the regional-only posterior variance. Across the same budget, the smallest reduction when the covariance is known is <strong id="intro-floor"></strong>. The controls below trace each comparison for the provincial total or for Fraser South.</p>
 
-    <main>
-      <section class="hero" aria-labelledby="page-title">
-        <div>
-          <h1 id="page-title">One survey. Two estimates.<br><em>How much new evidence?</em></h1>
-          <p>Regional estimates and a benchmark can share sampling error. Audit whether adding the benchmark justifies a tighter interval.</p>
+    <p id="loading" role="status">Loading the scenario data…</p>
+    <noscript><p>JavaScript is needed to select the local scenario results.</p></noscript>
+
+    <figure class="wide" id="explorer" hidden>
+      <p class="figure-title" id="coverage-title"></p>
+      <p class="figure-subtitle" id="direction-note"></p>
+      <div class="controls" aria-label="Chart controls">
+        <label for="target">Target <select id="target"></select></label>
+        <label for="direction">Direction <select id="direction" aria-describedby="direction-note"></select></label>
+        <label for="comparison">Compare with <select id="comparison"></select></label>
+        <span class="metric-options" role="group" aria-label="Chart measure">
+          <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
+          <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
+        </span>
+        <div class="radius-control">
+          <label for="radius">Overlap budget <i>r</i>
+            <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
+          </label>
+          <output id="radius-value" for="radius"></output>
+          <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span>
         </div>
-        <aside class="hero-side">
-          <p class="label">Worked example</p>
-          <p id="example-context">Community belonging<br>in British Columbia</p>
-          <p class="secondary">Public release scales · simulated covariance</p>
-        </aside>
-      </section>
-
-      <p id="loading" role="status">Loading the reproducible scenarios…</p>
-      <noscript>This explorer needs JavaScript to read the local scenario results.</noscript>
-
-      <div id="explorer" hidden>
-        <section class="controls" aria-label="Scenario controls">
-          <div class="control-fields">
-            <label for="target">
-              Estimate target
-              <select id="target"></select>
-            </label>
-            <label for="direction">
-              Covariance direction
-              <select id="direction" aria-describedby="direction-note"></select>
-            </label>
-            <label for="comparison">
-              Compare independence with
-              <select id="comparison"></select>
-            </label>
-            <div class="slider-field">
-              <div class="slider-title">
-                <label for="radius">Overlap radius <i>r</i></label>
-                <output id="radius-value" for="radius"></output>
-              </div>
-              <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
-              <p id="radius-note">Up to <strong id="radius-square"></strong> (<i>r</i>²) of benchmark error variance can be predicted from regional errors.</p>
-            </div>
-          </div>
-        </section>
-
-        <div class="result-layout">
-          <section class="gains" aria-labelledby="gain-title">
-            <div class="gains-header">
-              <h2 id="gain-title">Posterior variance saved</h2>
-              <p>Relative to the regional-only posterior for <strong id="target-caption"></strong>.</p>
-            </div>
-            <div class="gain-cards">
-              <div class="gain-card independent-claim">
-                <p class="label">Claim under independence</p>
-                <strong id="claim" class="gain-number"></strong>
-                <p>Reported when covariance is set to zero.</p>
-              </div>
-              <div class="gain-card guarantee">
-                <p class="label">Minimum with known covariance</p>
-                <strong id="floor" class="gain-number"></strong>
-                <p>Across all covariance vectors with overlap ≤ <i>r</i>.</p>
-              </div>
-            </div>
-          </section>
-
-          <section class="coverage" aria-labelledby="coverage-title">
-            <div class="section-heading">
-              <div>
-                <h2 id="coverage-title">Analytic coverage by covariance direction</h2>
-                <p id="direction-note"></p>
-              </div>
-              <div class="plot-modes" aria-label="Chart metric" role="group">
-                <button id="show-coverage" type="button" aria-pressed="true">Coverage</button>
-                <button id="show-gain" type="button" aria-pressed="false">Variance gain</button>
-              </div>
-            </div>
-            <div class="legend" aria-label="Chart key">
-              <span><i class="line independent" aria-hidden="true"></i><span id="independent-key"></span></span>
-              <span><i class="line oracle" aria-hidden="true"></i>Known covariance</span>
-              <span id="nominal-key"><i class="line nominal" aria-hidden="true"></i><span id="nominal-tag"></span> nominal</span>
-              <span id="floor-key" hidden><i class="line floor" aria-hidden="true"></i>Minimum across budget</span>
-              <span id="comparison-key" hidden><i class="line comparison" aria-hidden="true"></i><span id="comparison-label"></span></span>
-            </div>
-            <svg viewBox="0 0 800 270" id="chart" role="img" aria-labelledby="coverage-title chart-description">
-              <desc id="chart-description"></desc>
-            </svg>
-            <div class="chart-callout" id="chart-callout" hidden>
-              <p class="label" id="chart-callout-title"></p>
-              <div class="chart-readout" id="chart-readout"></div>
-            </div>
-          </section>
-
-          <section class="intervals" id="intervals" aria-labelledby="interval-title">
-            <div class="section-heading">
-              <div>
-                <h2 id="interval-title">Intervals at <i>r</i> = <span id="interval-radius"></span></h2>
-                <p id="coverage-note"></p>
-              </div>
-            </div>
-            <div class="interval-wrap">
-              <table>
-                <caption class="visually-hidden">Analytic coverage, simulation check and full width at the selected radius and covariance direction</caption>
-                <thead>
-                  <tr><th scope="col">Method</th><th scope="col"><abbr title="Analytic coverage">Analytic</abbr></th><th scope="col"><abbr title="Simulated coverage">Sim.</abbr></th><th scope="col"><abbr title="Monte Carlo standard error">MCSE</abbr></th><th scope="col">Full width</th></tr>
-                </thead>
-                <tbody id="interval-table"></tbody>
-              </table>
-            </div>
-            <div class="decision" id="decision">
-              <p class="label">When the covariance is unknown</p>
-              <p id="robust-readout"></p>
-            </div>
-            <p class="footer-note" id="guarantee-note"></p>
-          </section>
-        </div>
-
-        <section id="data" class="evidence" aria-labelledby="evidence-title">
-          <h2 id="evidence-title">What the surveys tell us</h2>
-          <div class="evidence-grid">
-            <article class="evidence-card">
-              <h3>Canadian release · Published counts</h3>
-              <p id="cchs-context"></p>
-              <dl class="source-values">
-                <div><dt>Provincial count</dt><dd id="cchs-benchmark"></dd></div>
-                <div><dt>Sum of regional counts</dt><dd id="cchs-sum"></dd></div>
-                <div><dt>Absolute gap</dt><dd id="cchs-gap"></dd></div>
-              </dl>
-              <p id="cchs-note"></p>
-              <p class="attribution">Adapted from Statistics Canada, <a href="https://doi.org/10.25318/1310097201-eng">Health characteristics, two-year period estimates</a>, 2023/2024. This does not constitute an endorsement by Statistics Canada of this product.</p>
-            </article>
-            <article class="evidence-card" id="acs-card" hidden>
-              <h3 id="acs-title"></h3>
-              <p id="acs-context"></p>
-              <dl class="source-values" id="acs-values"></dl>
-              <p id="acs-note"></p>
-              <p class="attribution" id="acs-source"></p>
-            </article>
-          </div>
-        </section>
       </div>
-    </main>
-    <footer id="footer" hidden>
-      <a href="data.js">Read the verified scenario data</a>
-      <span>Gaussian area-level model · Prior-predictive coverage</span>
-    </footer>
-  </div>
+      <svg id="chart" viewBox="0 0 920 340" role="img" aria-labelledby="coverage-title chart-description">
+        <desc id="chart-description"></desc>
+      </svg>
+      <p class="readout" id="current-result"></p>
+      <p class="readout">Relative to the regional-only posterior variance, independence claims a <strong id="claim"></strong> reduction and the minimum over the budget with known covariance is <strong id="floor"></strong>.</p>
+      <figcaption>Figure 1. <span id="figure-caption"></span> The displayed covariance directions are scenarios. <a href="data.js">Source: generated scenario data</a> using scales from the Canadian Community Health Survey.</figcaption>
+    </figure>
+
+    <section aria-labelledby="method">
+      <h2 id="method">Method</h2>
+      <p>Let the regional parameters have prior <i>θ</i> ∼ N(<i>μ</i>, <i>T</i>). We observe <i>y</i> = <i>θ</i> + <i>e</i> and a scalar benchmark <i>b</i> = <i>w</i><sup>⊤</sup><i>θ</i> + <i>e</i><sub>b</sub>. The joint sampling error is centered Gaussian and independent of <i>θ</i>, with regional covariance <i>D</i>, benchmark variance <i>s</i>², and cross-covariance <i>c</i>. Assume <i>T</i> and <i>D</i> are positive definite and <i>s</i> &gt; 0. Write <i>D</i> = <i>LL</i><sup>⊤</sup> for the lower Cholesky factorization. The normalized cross-covariance <i>x</i> and the feasible overlap budget are</p>
+      <div class="equation">
+        <math display="block" aria-label="x equals L inverse times c divided by s, and the Euclidean norm of x is at most r, which is at most one.">
+          <mi>x</mi><mo>=</mo><mfrac><mrow><msup><mi>L</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>c</mi></mrow><mi>s</mi></mfrac>
+          <mo>,</mo><mspace width="1em"/><mo>‖</mo><mi>x</mi><mo>‖</mo><mo>≤</mo><mi>r</mi><mo>≤</mo><mn>1</mn><mo>.</mo>
+        </math>
+      </div>
+      <p>The Schur complement of <i>D</i> is <i>s</i>²(1 − ‖<i>x</i>‖²). Thus ‖<i>x</i>‖² is the fraction of benchmark sampling variance explained by the best linear prediction from the regional sampling errors. Define the regional posterior by the shrinkage matrix <i>A</i>, mean <i>m</i>, and covariance <i>V</i>.</p>
+      <div class="equation">
+        <math display="block" aria-label="A equals T times the inverse of T plus D, m equals mu plus A times y minus mu, and V equals A D.">
+          <mi>A</mi><mo>=</mo><mi>T</mi><msup><mrow><mo>(</mo><mi>T</mi><mo>+</mo><mi>D</mi><mo>)</mo></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>,</mo><mspace width=".7em"/>
+          <mi>m</mi><mo>=</mo><mi>μ</mi><mo>+</mo><mi>A</mi><mo>(</mo><mi>y</mi><mo>−</mo><mi>μ</mi><mo>)</mo><mo>,</mo><mspace width=".7em"/>
+          <mi>V</mi><mo>=</mo><mi>A</mi><mi>D</mi><mo>.</mo>
+        </math>
+      </div>
+      <h3>Gain when the covariance is known</h3>
+      <p>Subtract the part of the benchmark error predictable from <i>y</i>. The residualized observation <i>z</i> = <i>b</i> − <i>c</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>y</i> has loading <i>h</i> = <i>w</i> − <i>D</i><sup>−1</sup><i>c</i> and additional error variance <i>s</i>²(1 − ‖<i>x</i>‖²). Its conditional variance given <i>y</i> is <i>J</i> = <i>h</i><sup>⊤</sup><i>Vh</i> + <i>s</i>²(1 − ‖<i>x</i>‖²). When <i>J</i> &gt; 0 the update adds <i>Vh</i>(<i>z</i> − <i>h</i><sup>⊤</sup><i>m</i>)/<i>J</i> to the mean and subtracts <i>Vhh</i><sup>⊤</sup><i>V</i>/<i>J</i> from the covariance. For target <i>t</i><sup>⊤</sup><i>θ</i>, the gain <i>g</i> is the fraction of the regional posterior variance saved.</p>
+      <div class="equation">
+        <math display="block" aria-label="The variance gain g of x equals the square of t transpose V h divided by t transpose V t times J.">
+          <mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>
+          <mfrac><msup><mrow><mo>(</mo><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>h</mi><mo>)</mo></mrow><mn>2</mn></msup>
+          <mrow><mo>(</mo><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>t</mi><mo>)</mo><mi>J</mi></mrow></mfrac><mo>.</mo>
+        </math>
+      </div>
+      <p>Put <i>ℓ</i> = <i>L</i><sup>−1</sup><i>Vt</i>. At zero gain, <i>ℓ</i><sup>⊤</sup><i>x</i> = <i>t</i><sup>⊤</sup><i>Vw</i>/<i>s</i>. Projecting the origin onto this hyperplane gives the witness and the smallest possible radius. Zero gain is feasible only when the budget reaches this radius.</p>
+      <div class="equation">
+        <math display="block" aria-label="The zero-gain witness x star is t transpose V w divided by s times ell transpose ell, multiplied by ell. Its radius r star is the absolute value of t transpose V w divided by s times the norm of ell.">
+          <msub><mi>x</mi><mo>∗</mo></msub><mo>=</mo>
+          <mfrac><mrow><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>w</mi></mrow>
+          <mrow><mi>s</mi><msup><mi>ℓ</mi><mo>⊤</mo></msup><mi>ℓ</mi></mrow></mfrac><mi>ℓ</mi><mo>,</mo><mspace width="1em"/>
+          <msub><mi>r</mi><mo>∗</mo></msub><mo>=</mo>
+          <mfrac><mrow><mo>|</mo><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>w</mi><mo>|</mo></mrow>
+          <mrow><mi>s</mi><mo>‖</mo><mi>ℓ</mi><mo>‖</mo></mrow></mfrac><mo>.</mo>
+        </math>
+      </div>
+      <p>Below that radius, the gain floor is computed by searching for the trial gain <i>k</i> at which the minimum of (<i>t</i><sup>⊤</sup><i>Vh</i>)² − <i>k</i>(<i>t</i><sup>⊤</sup><i>Vt</i>)<i>J</i> over ‖<i>x</i>‖ ≤ <i>r</i> equals zero. This is a convex quadratic minimization for nonnegative <i>k</i>, since <i>V</i> ≺ <i>D</i> makes <i>J</i> concave in <i>x</i>. At the unit boundary, <i>h</i> ≠ 0 gives a noiseless linear observation. If <i>h</i> = 0 there, then <i>b</i> = <i>w</i><sup>⊤</sup><i>y</i> almost surely, so the benchmark repeats the weighted regional estimate and supplies zero additional gain.</p>
+      <h3>Interval when only the budget is known</h3>
+      <p>Choose a single benchmark weight <i>λ</i> and center the interval at <i>t</i><sup>⊤</sup><i>m</i> + <i>λ</i>(<i>b</i> − <i>w</i><sup>⊤</sup><i>m</i>). Set <i>a</i> = <i>t</i> − <i>λw</i>. Maximizing the error variance over the covariance ball gives</p>
+      <div class="equation">
+        <math display="block" aria-label="Worst-case variance U sub r of lambda equals a transpose V a plus lambda squared s squared plus two times absolute lambda times s times r times the norm of L transpose A transpose a.">
+          <msub><mi>U</mi><mi>r</mi></msub><mo>(</mo><mi>λ</mi><mo>)</mo><mo>=</mo><msup><mi>a</mi><mo>⊤</mo></msup><mi>V</mi><mi>a</mi>
+          <mo>+</mo><msup><mi>λ</mi><mn>2</mn></msup><msup><mi>s</mi><mn>2</mn></msup>
+          <mo>+</mo><mn>2</mn><mo>|</mo><mi>λ</mi><mo>|</mo><mi>s</mi><mi>r</mi><mo>‖</mo>
+          <msup><mi>L</mi><mo>⊤</mo></msup><msup><mi>A</mi><mo>⊤</mo></msup><mi>a</mi><mo>‖</mo><mo>.</mo>
+        </math>
+      </div>
+      <p>The chosen weight minimizes <i>U</i><sub><i>r</i></sub>. For nominal level 1 − <i>δ</i>, use half width Φ<sup>−1</sup>(1 − <i>δ</i>/2)√<span class="radicand"><i>U</i><sub><i>r</i></sub>(<i>λ</i>)</span>. Under the stated prior and Gaussian sampling model, the prediction error is centered normal at every feasible covariance and its variance is bounded by <i>U</i><sub><i>r</i></sub>. This gives prior-predictive coverage of at least the nominal level across the budget.</p>
+    </section>
+
+    <section aria-labelledby="validation">
+      <h2 id="validation">Validation</h2>
+      <p>The reference calculation uses block Gaussian conditioning and checks the optimization against its returned covariance witness. The simulation averages over latent targets and sampling errors. Within an anchor scenario, all methods use the same draws. <span id="validation-results"></span></p>
+      <div id="intervals" hidden>
+        <h3>Coverage and width at the selected overlap</h3>
+        <p id="coverage-note"></p>
+        <div class="table-scroll">
+          <table>
+            <caption>Table 1. Intervals for <span id="target-caption"></span> at <i>r</i> = <span id="interval-radius"></span>.</caption>
+            <thead><tr>
+              <th scope="col">Method</th><th scope="col">Analytic</th><th scope="col">Simulated</th>
+              <th scope="col"><abbr title="Monte Carlo standard error">MCSE</abbr></th><th scope="col">Width, people</th>
+            </tr></thead>
+            <tbody id="interval-table"></tbody>
+          </table>
+        </div>
+        <p id="robust-readout"></p>
+        <p id="guarantee-note"></p>
+      </div>
+      <h3 id="survey-data">Published counts and matched replicates</h3>
+      <p id="cchs-context"></p>
+      <dl class="source-values" id="cchs-values" hidden>
+        <dt>Provincial count</dt><dd id="cchs-benchmark"></dd>
+        <dt>Sum of regional counts</dt><dd id="cchs-sum"></dd>
+        <dt>Absolute gap</dt><dd id="cchs-gap"></dd>
+      </dl>
+      <p id="cchs-note"></p>
+      <div id="acs-card" hidden>
+        <h3 id="acs-title"></h3>
+        <p id="acs-context"></p>
+        <dl class="source-values" id="acs-values"></dl>
+        <p id="acs-note"></p>
+        <p id="acs-source"></p>
+      </div>
+    </section>
+
+    <section aria-labelledby="limitations">
+      <h2 id="limitations">Limitations</h2>
+      <p>The Canadian release gives marginal intervals, so the analysis approximates the marginal error scales and varies unobserved cross-covariances. Agreement within rounding cannot establish an overlap parameter. The U.S. estimates use released joint replicates as plug-in covariance inputs. For rates, the aggregation weights depend on the denominators. The example freezes them at their published shares.</p>
+      <p>The guarantee averages over a fixed Gaussian prior and valid sampling covariance. For fixed atypical truths, prior shrinkage can bias the interval center. In the fixed-truth stress test with a large shift in one region, the budget-only interval covers that region’s target with probability 81.56% under repeated sampling. The method handles one scalar benchmark and takes prior parameters and error scales as inputs.</p>
+    </section>
+
+    <section aria-labelledby="reproduce">
+      <h2 id="reproduce">Reproduce</h2>
+      <p>From the repository root, run the command below with the versions recorded in <code>runtime.lock</code>. The command regenerates the results from the frozen public extracts and checks the displayed scenario values against the analysis. Open <code>docs/index.html</code> in a browser.</p>
+      <pre><code>make all</code></pre>
+      <p>The browser selects rows from the <a href="data.js">generated scenario data</a>. The full derivation and validation tables are in the repository under <code>paper/</code> and <code>validation/</code>.</p>
+    </section>
+
+    <section aria-labelledby="references">
+      <h2 id="references">References</h2>
+      <ul>
+        <li><a href="https://doi.org/10.1198/016214506000000591">State-space benchmarking with correlated survey errors</a></li>
+        <li><a href="https://arxiv.org/abs/2203.12195">Bayesian small-area models with uncertain benchmarks</a></li>
+        <li><a href="https://ieeexplore.ieee.org/document/7302577/">Linear estimation fusion with bounded cross-covariance</a></li>
+        <li><a href="https://doi.org/10.1093/jssam/smaf037">Direct-assisted Bayesian unit-level small-area estimation</a></li>
+      </ul>
+      <p>Adapted from Statistics Canada, <a href="https://doi.org/10.25318/1310097201-eng">Health characteristics, two-year period estimates</a>, 2023/2024. This does not constitute an endorsement by Statistics Canada of this product. U.S. estimates are from the Census Bureau’s <a href="https://www.census.gov/programs-surveys/acs/data/variance-tables.html">ACS Variance Replicate Estimate Tables</a>.</p>
+    </section>
+    <footer>ByronLi0207 · Benchmark Overlap Audit · MIT license</footer>
+  </main>
 </body>
 </html>
