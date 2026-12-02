@@ -11,7 +11,8 @@ check_release <- function() {
   dir.create(file.path(scratch, "docs"))
   dir.create(file.path(scratch, "validation"))
   cache <- shQuote(paste0("FIGURE_CACHE=", file.path(build, "uv-cache")))
-  status <- system2("make", c("-C", shQuote(scratch), cache, "validation", "demo-report", "figures"))
+  python <- shQuote(paste0("PYTHON_INSTALL=", file.path(build, "uv-python")))
+  status <- system2("make", c("-C", shQuote(scratch), cache, python, "validation", "demo-report", "figures"))
   if (status != 0L) stop("Could not rebuild the release files", call. = FALSE)
 
   release_paths <- function(tree) {

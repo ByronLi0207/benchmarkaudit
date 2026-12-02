@@ -1,14 +1,14 @@
 # Benchmark Overlap Audit: Precision from a noisy survey benchmark
 
-![Analytic coverage of nominal 95% intervals by sampling-error overlap, with simulated coverage labeled at the default overlap.](validation/hero.png)
+![Analytic coverage for the regional direct, independence, and budget-only intervals by sampling-error overlap.](validation/hero.png)
 
-<sub>Figure 1. Analytic prior-predictive coverage of nominal 95% intervals for the provincial total along the cancellation direction. Markers at overlap 0.95 show simulated coverage.</sub>
+<sub>Figure 1. Analytic prior-predictive coverage of nominal 95% intervals for the provincial total along the cancellation direction. The budget-only and regional direct intervals share the 95% analytic line. Markers at overlap 0.95 show simulated coverage.</sub>
 
 Benchmark Overlap Audit is an R package that measures how much precision a noisy survey benchmark adds when it shares sampling errors with regional estimates. In the synthetic overlap scenario (*r* = 0.95) scaled to British Columbia survey margins, the independence model gives a **48.23%** reduction in posterior variance relative to the regional-only model, and the smallest reduction across updates with the true covariance supplied is **2.07%**. Run the example to compare coverage, interval width, and the coefficient on the benchmark when only the overlap budget is known.
 
 ## Installation
 
-From a checkout or an extracted archive of this repository, install into the project-local R library with the versions in [runtime.lock](runtime.lock).
+From a checkout or an extracted archive, install into the project-local R library with R 4.5.2 or later.
 
 ~~~sh
 make install
@@ -21,21 +21,19 @@ mkdir -p .build/library
 R CMD INSTALL --library=.build/library .
 ~~~
 
-Load the installed package with `library(benchmarkaudit, lib.loc = ".build/library")`. The source-tree example below also runs without installing the package.
+Load the installed package with `library(benchmarkaudit, lib.loc = ".build/library")`. The package includes the public margins and all functions used in the example below.
 
 ## Usage
 
-1. Run `make all` from the repository root to run the tests, recreate the validation tables and figures, and check the explorer data against the R results. The analysis reads frozen public data. Figure rendering uses the locked Python plotting environment through `uv`. [Validation index](validation/README.md) · [Data extraction](data-raw/README.md)
+1. Run `make all` from the repository root to test and reproduce the published tables, figures and explorer data. Use the analysis R version in the runtime lock and have Node.js and `uv` available. On first use, `uv` can provision the pinned interpreter and locked plotting packages. The analysis reads frozen public data. [Runtime lock](runtime.lock) · [Validation index](validation/README.md) · [Data extraction](data-raw/README.md)
 2. Open the interactive analysis from a local file or a static host. Select the provincial total or the largest region, compare covariance directions, and move the overlap slider. The display gives the explained share bound $r^2$ and nominal coverage separately. The coverage curve uses the selected direction. The variance floor ranges over the entire budget. [Interactive analysis](docs/index.html)
 3. Run this example in R from the repository root.
 
    ~~~r
-   source("R/benchmarkaudit.R")
-   source("R/full_affine.R")
-   source("analysis/designs.R")
+   library(benchmarkaudit, lib.loc = ".build/library")
 
-   example <- read_cchs()
-   fit <- local_fit(example)
+   example <- cchs_example()
+   fit <- fit_local(example$y, example$prior_mean, example$prior_cov, example$D)
    target <- example$targets$total$vector
 
    audit <- benchmark_audit(fit, example$w, example$s, target, radius = 0.95)
@@ -52,6 +50,8 @@ The input and returned count scales are thousands of people. For other inputs, u
 ### Choosing the overlap budget
 
 With aligned survey replicates, estimate the joint design covariance and compute the multiple correlation of the benchmark error with the regional errors. Use that estimate as a reference point and compare the interval across a range of budgets, including the physical maximum $r=1$. Sampling uncertainty in the covariance or a latent outside count can change the effective overlap. If an independently modeled residual contributes to the effective benchmark variance, the ratio of the raw sampling SE to the effective SE bounds the effective overlap under that model. The metro example compares these budgets. With marginal standard errors alone, the full range $0\le r\le1$ is feasible without further design assumptions. Any tighter bound needs separate evidence. The coverage calculation conditions on the stated prior, regional design covariance, and benchmark error scale as well as the budget.
+
+With more areas than aligned replicates, the empirical regional covariance is rank deficient. If a regularized working model is appropriate, `replicate_covariance()` can shrink the full joint covariance toward its diagonal. Use the regional block, benchmark cross-covariance and benchmark variance from the same matrix. Shrinkage preserves marginal variances and changes the assumed overlap, including any exact additivity in the raw design. [Replicate covariance help](man/replicate_covariance.Rd) · [Rank-deficiency experiment](validation/review_rank_deficiency.csv)
 
 ## Method
 
@@ -109,11 +109,11 @@ With the default aggregate prior and true area-error correlation **0.20**, evalu
 
 ### Independent refits and comparison at a common coverage target
 
-Independent Gaussian repetitions are anchored to the ACS joint covariance and to the CCHS synthetic cancellation scenario. Each repetition re-estimates both the sampling covariance and the prior from separate training draws. In **800** independent evaluation fits per scenario, a budget cushion learned on **400** separate calibration fits increases inclusion of the generating overlap from **84.1% to 96.0%** in the CCHS scenario and from **64.4% to 95.0%** in the ACS scenario. This checks calibration under the two generating models. [Radius calibration](validation/review_refit_budgets.csv)
+Independent Gaussian repetitions use the ACS joint covariance or the CCHS synthetic cancellation scenario. Each fit re-estimates the sampling covariance and the prior from separate training draws. Across **800** evaluation fits per scenario, a cushion learned on **400** calibration fits raises CCHS overlap inclusion from **84.1% to 96.0%**. In the ACS same-release experiment, calibrated inclusion is **95.0%** for the raw overlap and **92.1%** for the effective overlap after integrating the outside count. The evaluation uses the generating overlap on each scale. [Radius calibration](validation/review_refit_budgets.csv)
 
-With fitted covariance and prior, the calibrated-budget restricted interval covers **93.34%** of CCHS provincial targets at its original width. After widths are calibrated to a common 95% target, the restricted and full-affine rules average about **115,100 people** in width on evaluation fits, compared with about **116,400** for the regional-only interval, all at about **94.9%** analytic coverage. The full-affine minus restricted paired width difference is **16 people** with Monte Carlo SE **18 people**. Its sign varies across independent calibration cohorts. Holding the fitted procedures fixed and raising the true common area-error correlation to **0.05** lowers analytic coverage of the width-calibrated restricted and full-affine rules to **90.53%** and **91.24%**. [Coverage and widths](validation/review_refit_coverage.csv) · [Calibration repetitions](validation/review_refit_calibration_repeats.csv)
+After calibrating widths to a common **95%** target, the CCHS benchmark-only, restricted and regional-only intervals average **113,958**, **115,076** and **116,435 people** in width, respectively. Their analytic evaluation coverage is **94.88–94.93%**. The full-affine minus restricted paired width difference is **16 people** with Monte Carlo SE **18 people**. Its sign varies across calibration cohorts. Holding the fitted procedures fixed and raising the true common area-error correlation to **0.05** lowers analytic coverage to **90.53%** for the restricted rule and **91.24%** for the full-affine rule. The benchmark-only rule retains **94.88%** in this stress, which changes only the covariance of regional sampling errors and their dependence on the benchmark. [Coverage and widths](validation/review_refit_coverage.csv) · [Calibration repetitions](validation/review_refit_calibration_repeats.csv)
 
-In a separate transfer experiment, the budget cushion and width multipliers are learned from the Gaussian reference law estimated using **2015–2019** ACS data. Evaluation uses the **2020–2024** law and new independent simulated fits. The calibrated budget contains the later generating overlap in **94.4%** of fits. Both calibrated benchmark rules give **94.95%** analytic coverage for Delaware's total with mean width about **10,121 people**. The two survey windows anchor the model inputs. The coverage experiment simulates the latent targets and repetitions. [Transfer budgets](validation/review_refit_budgets.csv) · [Transfer widths and coverage](validation/review_refit_coverage.csv)
+In the transfer experiment, the **2015–2019** ACS reference law supplies calibration fits and the **2020–2024** law supplies independent evaluation fits. Calibrated inclusion is **94.4%** for the raw overlap and **93.0%** for the effective overlap. Both calibrated budget-only rules give **94.95%** analytic coverage for Delaware's total with mean widths near **10,121 people**. Comparing methods at common calibration coverage, none of the benchmark methods clears the illustrative **5%** width-saving threshold relative to regional-only in any of four earlier-release cohorts. The survey windows supply the design inputs, and coverage is computed for simulated latent targets and errors. [Transfer budgets](validation/review_refit_budgets.csv) · [Transfer widths and coverage](validation/review_refit_coverage.csv) · [Calibration repetitions](validation/review_refit_calibration_repeats.csv)
 
 ### Numerical and coverage checks
 

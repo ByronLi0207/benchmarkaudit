@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recompute narrow interval risk from returned coefficients and preserve centers through cancellation.
+- Compare benchmark-only and regional rules across calibration cohorts and report raw and effective overlap inclusion.
+- Bundle the public-margin example, separate package installation from the analysis runtime pin, and expose explicit joint replicate shrinkage.
 - Stabilize extreme benchmark scales and near-proportional targets, and expose a direct contrast-variance calculation.
 - Support standard R source installation and retain valid negative ACS variance replicates.
 - Compare component and aggregate observations, blocked replicate fits, external calibration and paired width uncertainty.

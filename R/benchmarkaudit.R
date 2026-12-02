@@ -171,7 +171,7 @@ central_normal_cutoff <- function(level) {
   stats::qnorm((1 - level) / 2, lower.tail = FALSE)
 }
 
-compensated_dot <- function(left, right) {
+product_remainder <- function(left, right, products) {
   high <- function(x) {
     step <- 2^pmax(-1074, floor(log2(abs(x))) - 25)
     trunc(x / step) * step
@@ -180,20 +180,115 @@ compensated_dot <- function(left, right) {
   right_high <- high(right)
   left_low <- left - left_high
   right_low <- right - right_high
-  products <- left * right
-  # Split off the rounding remainder of each product. Cancellation can occur
-  # both within a product and when the signed products are summed.
-  errors <- left_low * right_low -
+  left_low * right_low -
     (((products - left_high * right_high) - left_low * right_high) - left_high * right_low)
+}
+
+sum_product_terms <- function(left, right, products) {
   total <- 0
   correction <- 0
-  for (term in c(products, errors)) {
+  for (term in c(products, product_remainder(left, right, products))) {
     next_total <- total + term
     offset <- next_total - total
     correction <- correction + ((total - (next_total - offset)) + (term - offset))
     total <- next_total
   }
   total + correction
+}
+
+compensated_dot <- function(left, right) {
+  products <- left * right
+  if (all(is.finite(products)) &&
+      max(abs(products), 0) <= .Machine$double.xmax / (2 * length(products))) {
+    return(sum_product_terms(left, right, products))
+  }
+  if (!all(is.finite(c(left, right)))) return(sum(products))
+
+  # Admit signed cancellation even when a product or partial sum would
+  # overflow. Combine nearby binary exponents before restoring their scale.
+  nonzero <- left != 0 & right != 0
+  left <- left[nonzero]
+  right <- right[nonzero]
+  left_power <- pmin(1023, floor(log2(abs(left))))
+  right_power <- pmin(1023, floor(log2(abs(right))))
+  left <- left / 2^left_power
+  right <- right / 2^right_power
+  powers <- left_power + right_power
+  while (length(powers) > 1L) {
+    top <- max(powers)
+    group <- powers >= top - 500
+    # A lone leading product this far above the rest fixes the rounded sum.
+    if (sum(group) == 1L) {
+      left <- left[group]
+      right <- right[group]
+      powers <- powers[group]
+      break
+    }
+    scaled <- left[group] * 2^(powers[group] - top)
+    total <- sum_product_terms(scaled, right[group], scaled * right[group])
+    left <- left[!group]
+    right <- right[!group]
+    powers <- powers[!group]
+    if (total != 0) {
+      power <- floor(log2(abs(total)))
+      left <- c(left, total / 2^power)
+      right <- c(right, 1)
+      powers <- c(powers, top + power)
+    }
+  }
+  if (!length(powers)) return(0)
+  scale <- max(-1074, min(1023, powers))
+  (left * right * 2^(powers - scale)) * 2^scale
+}
+
+sum_remainder <- function(left, right, rounded) {
+  ifelse(abs(left) >= abs(right), (left - rounded) + right, (right - rounded) + left)
+}
+
+benchmark_residual <- function(target, weights, coefficient) {
+  product <- coefficient * weights
+  residual <- target - product
+  finite <- is.finite(product) & is.finite(residual)
+  product_part <- product[finite]
+  rounded <- residual[finite]
+  sum_error <- sum_remainder(target[finite], -product_part, rounded)
+  product_error <- product_remainder(rep(coefficient, sum(finite)), weights[finite], product_part)
+  residual[finite] <- rounded + (sum_error - product_error)
+  for (i in which(!finite)) {
+    residual[i] <- compensated_dot(c(target[i], -coefficient), c(1, weights[i]))
+  }
+  residual
+}
+
+adjacent_double <- function(value, direction) {
+  magnitude <- abs(value)
+  unit <- binary_unit(magnitude)
+  if (unit > magnitude || (unit == magnitude && sign(value) != direction)) {
+    unit <- unit / 2
+  }
+  value + direction * max(2^-1074, unit * .Machine$double.eps)
+}
+
+# Include the representable coefficients immediately beside an approximate optimum.
+neighboring_coefficients <- function(coefficients) {
+  unique(c(coefficients, vapply(coefficients, adjacent_double, numeric(1), direction = -1),
+           vapply(coefficients, adjacent_double, numeric(1), direction = 1)))
+}
+
+interval_bounds <- function(center, half_width) {
+  lower <- center - half_width
+  upper <- center + half_width
+  if (is.finite(center) && is.finite(half_width)) {
+    # Move only inward-rounded bounds. This also protects intervals whose
+    # half-width is smaller than the spacing of doubles near their center.
+    if (is.finite(lower) && sum_remainder(center, -half_width, lower) < 0) {
+      lower <- adjacent_double(lower, -1)
+    }
+    if (is.finite(upper) && sum_remainder(center, half_width, upper) > 0) {
+      upper <- adjacent_double(upper, 1)
+    }
+  }
+  list(lower = lower, upper = upper)
 }
 
 # Remove the component of a target in the loading direction without
@@ -356,6 +451,22 @@ update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov,
     vapply(projection, product_ratio, numeric(1), b = residual, c = innovation_sd, d = residual_unit)
   }
   mean <- local$mean + change
+  anchored <- which(loading != 0)
+  if (length(anchored) == 1L && noise_share <= .5) {
+    # Form the precisely measured component around the benchmark itself:
+    # adding the full innovation to the local mean can lose its center.
+    observation <- if (is.finite(observed)) {
+      compensated_dot(c(observed, -adjustment), c(1, local$y)) / loading[anchored]
+    } else {
+      adjusted <- compensated_dot(c(benchmark, -unit * adjustment), c(1, local$y))
+      product_ratio(1, adjusted, loading[anchored], unit)
+    }
+    if (is.finite(observation)) {
+      correction <- noise_share * (noise_share * local$mean[anchored])
+      mean[anchored] <- compensated_dot(c(observation, -noise_share, correction),
+                                       c(1, noise_share * observation, 1))
+    }
+  }
   names(mean) <- area_names
   if (!is.null(area_names)) {
     dimnames(cov) <- list(area_names, area_names)
@@ -624,28 +735,46 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
   independent_weight <- (correlation * target_sd) / benchmark_sd
   pivot <- which.max(abs(working_weights))
   knot <- target[pivot] / working_weights[pivot]
-  contrast <- if (is.finite(knot) && knot != 0) anchor_residual(target, working_weights, pivot)
-  proportional <- !is.null(contrast) && all(contrast == 0)
-  target_loading <- function(weight) {
-    # Applying the rounded reciprocal to the weights need not multiply back
-    # exactly. Preserve zero loading at the proportional-target kink.
-    if (proportional) return((1 - weight / knot) * target)
-    target - weight * working_weights
-  }
-  risk <- function(weight, loading = target_loading(weight)) {
+  has_knot <- is.finite(knot) && knot != 0
+  contrast <- if (has_knot) benchmark_residual(target, working_weights, knot)
+  risk <- function(loading, noise) {
+    if (!all(is.finite(loading)) || !is.finite(noise)) return(list(sd = Inf))
     posterior <- posterior_coordinates(local, loading)
     # L' A' (t - lambda * w) = L^(-1) V (t - lambda * w).
     design <- drop(local$design_projection %*% posterior)
-    noise <- abs(weight) * s
-    sd <- norm2(c(posterior, noise, sqrt(2 * radius * norm2(design)) * sqrt(noise)))
+    cross_sd <- if (radius == 0 || noise == 0) 0 else
+      sqrt(2 * radius) * sqrt(norm2(design)) * sqrt(noise)
+    sd <- norm2(c(posterior, noise, cross_sd))
     list(sd = sd, design = design)
   }
-  weight <- 0
+  represented_risk <- function(coefficient) {
+    risk(benchmark_residual(target, weights, coefficient), abs(coefficient) * benchmark_se)
+  }
+  coefficient <- 0
   if (independent_weight != 0 && radius < geometry$zero_gain_radius) {
-    weight <- independent_weight
-    if (proportional) {
-      # For q = weight / knot, risk increases above q = 1. Between zero
-      # and one it is a quadratic with a possible minimum at either endpoint.
+    candidates <- c(independent_weight, 0)
+    knot_sd <- if (has_knot) risk(contrast, abs(knot) * s)$sd else Inf
+    near_knot <- knot_sd < target_sd / 2
+    if (near_knot) {
+      # Work on the scale of the contrast around the rounded knot. Adding
+      # an offset to the knot first can round it away before risk is evaluated.
+      contrast_coordinates <- posterior_coordinates(local, contrast)
+      if (radius == 0) {
+        offset <- (inner(geometry$benchmark_coordinates / benchmark_sd, contrast_coordinates) -
+                     (knot * s) * (s / benchmark_sd)) / benchmark_sd
+      } else {
+        # The posterior SD alone bounds every improving displacement.
+        bound <- (knot_sd + norm2(contrast_coordinates)) / norm2(geometry$benchmark_coordinates)
+        objective <- function(fraction) {
+          offset <- fraction * bound
+          risk(contrast - offset * working_weights, abs(knot + offset) * s)$sd
+        }
+        optimum <- stats::optimize(objective, c(-1, 1), tol = 1e-12)
+        offset <- bound * optimum$minimum
+      }
+      candidates <- c(candidates, knot, knot + offset)
+    } else if (has_knot && all(anchor_residual(target, working_weights, pivot) == 0)) {
+      # The continuous solution is quadratic between zero and the kink.
       relative_noise <- abs(knot) * s / target_sd
       overlap <- min(1, radius * norm2(local$design_projection %*%
                                        geometry$target_coordinates) / target_sd)
@@ -657,61 +786,38 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
         denominator <- (1 - relative_noise)^2 + 2 * relative_noise * (1 - overlap)
         (1 - relative_noise * overlap) / denominator
       }
-      weight <- knot * fraction
+      candidates <- c(candidates, knot * fraction, knot)
     } else if (radius > 0) {
-      # Near cancellation, parameterize on the scale of the remaining
-      # contrast. Searching around a coefficient of order one can stop many
-      # contrast widths away from the optimum.
-      knot_risk <- if (is.null(contrast)) Inf else risk(knot, contrast)$sd
-      candidates <- if (knot_risk < target_sd / 2) {
-        contrast_sd <- norm2(posterior_coordinates(local, contrast))
-        # Since risk is at least the posterior SD of the residual loading,
-        # the triangle inequality brackets every improving displacement.
-        bound <- (knot_risk + contrast_sd) / norm2(geometry$benchmark_coordinates)
-        objective <- function(fraction) {
-          offset <- fraction * bound
-          risk(knot + offset, contrast - offset * working_weights)$sd
-        }
-        optimum <- stats::optimize(objective, c(-1, 1), tol = 1e-12)
-        c(0, independent_weight, knot, knot + bound * optimum$minimum)
-      } else {
-        objective <- function(fraction) risk(fraction * independent_weight)$sd
-        optimum <- stats::optimize(objective, c(0, 2), tol = 1e-12)
-        independent_weight * c(0, optimum$minimum, 2)
+      objective <- function(fraction) {
+        weight <- fraction * independent_weight
+        risk(benchmark_residual(target, working_weights, weight), abs(weight) * s)$sd
       }
-      weight <- candidates[which.min(vapply(candidates, function(x) risk(x)$sd, numeric(1)))]
+      optimum <- stats::optimize(objective, c(0, 2), tol = 1e-12)
+      candidates <- c(candidates, independent_weight * c(optimum$minimum, 2))
     }
+    candidates <- pmax(-.Machine$double.xmax, pmin(.Machine$double.xmax, candidates / unit))
+    if (near_knot) candidates <- neighboring_coefficients(candidates)
+    candidates <- unique(candidates[is.finite(candidates)])
+    scores <- vapply(candidates, function(x) represented_risk(x)$sd, numeric(1))
+    coefficient <- candidates[which.min(scores)]
   }
 
-  result <- risk(weight)
+  local_target <- benchmark_residual(target, weights, coefficient)
+  result <- risk(local_target, abs(coefficient) * benchmark_se)
   a <- result$design
   a_norm <- norm2(a)
   sd <- result$sd
   worst_cross_cov <- rep(0, length(target))
-  if (weight != 0 && a_norm > 0) {
-    x <- sign(weight) * radius * (a / a_norm)
+  if (coefficient != 0 && a_norm > 0) {
+    x <- sign(coefficient) * radius * (a / a_norm)
     worst_cross_cov <- encode_cross_covariance(local, weights, benchmark_se, x)
   }
-  names(worst_cross_cov) <- area_names
-  center <- inner(target, local$mean)
-  if (weight != 0) {
-    observed <- benchmark / unit
-    center <- if (!is.finite(observed)) {
-      inner(target_loading(weight), local$mean) + product_ratio(weight, benchmark, unit)
-    } else if (proportional) {
-      fraction <- weight / knot
-      benchmark_target <- target[pivot] * (observed / working_weights[pivot])
-      if (is.finite(benchmark_target)) {
-        compensated_dot(c(1 - fraction, fraction), c(center, benchmark_target))
-      } else {
-        (1 - fraction) * center + product_ratio(weight, benchmark, unit)
-      }
-    } else {
-      compensated_dot(c(target_loading(weight), weight), c(local$mean, observed))
-    }
-  }
+  names(worst_cross_cov) <- names(local_target) <- area_names
+  center <- compensated_dot(c(local_target, coefficient), c(local$mean, benchmark))
   half_width <- central_normal_cutoff(level) * sd
-  list(center = center, lower = center - half_width, upper = center + half_width,
-       sd = sd, benchmark_weight = weight / unit, worst_cross_cov = worst_cross_cov,
-       local_variance = variance, level = level, half_width = half_width)
+  bounds <- interval_bounds(center, half_width)
+  list(center = center, lower = bounds$lower, upper = bounds$upper,
+       sd = sd, benchmark_weight = coefficient, worst_cross_cov = worst_cross_cov,
+       local_variance = variance, level = level, half_width = half_width,
+       local_target = local_target)
 }

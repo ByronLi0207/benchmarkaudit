@@ -59,6 +59,9 @@ order across all named inputs. Unnamed inputs retain their positional
 interpretation. Returned area vectors and matrices carry the resolved names.
 A QR factorization of stacked precision roots is used for the local fit.
 Target variances are evaluated from the resulting posterior factor.
+For matched replicate estimates with a rank-deficient regional block,
+\code{replicate_covariance()} provides explicit joint diagonal shrinkage
+when that working design model is justified.
 
 For \code{update_benchmark()}, an exact duplicate exists when the benchmark
 shares the observed weighted sum of local estimates deterministically.
@@ -102,7 +105,9 @@ over both latent quantities and sampling errors, for every cross-covariance
 within the budget. The guarantee concerns this model-based average.
 The benchmark weight is zero at and above the minimum cancellation radius.
 The scalar search compares the point where proportional benchmark and target
-loadings cancel, since the objective can have a kink there.
+loadings cancel, since the objective can have a kink there. The center and
+error variance use the returned benchmark coefficient and the residual
+loading it actually represents.
 \code{full_affine_interval()} allows the area coefficients to vary as well.
 }
 \value{
@@ -126,10 +131,13 @@ The solver residual reports the minimized fractional comparison residual.
 
 \code{robust_interval()} returns \code{center}, \code{lower}, \code{upper},
 \code{sd} (the maximum error standard deviation for the selected center),
-\code{benchmark_weight}, an attaining \code{worst_cross_cov},
-\code{local_variance}, \code{level} and \code{half_width}.
+\code{benchmark_weight}, the residual \code{local_target} corresponding to
+that coefficient, an attaining \code{worst_cross_cov},
+\code{local_variance}, \code{level} and \code{half_width}. Each endpoint
+is moved outward by one representable step when ordinary rounding would
+put it inside \code{center} plus or minus \code{half_width}.
 }
-\seealso{\code{\link{full_affine_interval}()}}
+\seealso{\code{\link{full_affine_interval}()}, \code{\link{replicate_covariance}()}}
 \examples{
 y <- c(11.3, 8.6)
 prior_cov <- matrix(c(5, 1.2, 1.2, 3), 2)

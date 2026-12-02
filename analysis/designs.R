@@ -1,42 +1,8 @@
 # Frozen public margins, design replicates, and stated Gaussian approximations.
 
-count_prior <- function(size, center, shared_sd, area_sd) {
-  list(mean = size * center,
-       cov = diag((size * area_sd)^2) + tcrossprod(size * shared_sd))
-}
+source("R/cchs_example.R", local = TRUE)
 
-make_targets <- function(labels, size, weights) {
-  j <- which.max(size)
-  contrast <- numeric(length(labels))
-  contrast[j] <- 1
-  list(total = list(label = "Aggregate", vector = weights),
-       area = list(label = labels[j], vector = contrast))
-}
-
-read_cchs <- function() {
-  records <- read.csv("inst/extdata/cchs_bc.csv")
-  is_aggregate <- records$geography == "British Columbia"
-  aggregate <- records[is_aggregate, ]
-  local <- records[!is_aggregate, ]
-  stopifnot(nrow(aggregate) == 1L, all(local$percent > 0))
-  labels <- sub(" Health Service Delivery Area, British Columbia$", "", local$geography)
-  se <- function(frame) {
-    (frame$count_upper_95 - frame$count_lower_95) / (2 * qnorm(.975) * 1000)
-  }
-  size <- local$count / (local$percent / 100) / 1000
-  prior <- count_prior(size, .60, .025, .05)
-  weights <- rep(1, nrow(local))
-  data <- list(id = "cchs", label = "CCHS public margins", unit = "thousand people",
-               unit_multiplier = 1000, y = local$count / 1000, z = aggregate$count / 1000,
-               D = diag(se(local)^2), s = se(aggregate), w = weights, size = size,
-               labels = labels, prior_mean = prior$mean, prior_cov = prior$cov,
-               targets = make_targets(labels, size, weights))
-  data$published <- data.frame(aggregate = aggregate$count, regional_sum = sum(local$count),
-                               difference = aggregate$count - sum(local$count), areas = length(labels),
-                               rounding_tolerance = 50 * (length(labels) + 1L),
-                               approximate_se_ratio = data$s / sqrt(sum(diag(data$D))))
-  data
-}
+read_cchs <- function() cchs_example("inst/extdata/cchs_bc.csv")
 
 read_acs <- function() {
   records <- read.csv("inst/extdata/acs_b17001.csv", colClasses = c(geoid = "character"))

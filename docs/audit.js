@@ -28,8 +28,10 @@
     axis: "#777777",
     rule: "#777777",
     main: "#006699",
-    reference: "#333333",
-    compare: "#949d48"
+    reference: "#646464",
+    budget: "#212121",
+    compare: "#949d48",
+    compareLabel: "#5c6530"
   };
 
   if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
@@ -48,15 +50,24 @@
   }
   for (const group of groups.values()) group.sort((a, b) => a.r - b.r);
 
-  const targetControl = byId("target");
+  const targetOptions = byId("target-options");
   const directionControl = byId("direction");
   const comparisonControl = byId("comparison");
   const radiusControl = byId("radius");
   const chart = byId("chart");
   const nominal = data.nominal;
 
-  for (const [id, target] of targets) targetControl.add(new Option(target.label, id));
-  targetControl.value = targets.has(data.defaultTarget) ? data.defaultTarget : targets.keys().next().value;
+  let selectedTarget = targets.has(data.defaultTarget) ? data.defaultTarget : targets.keys().next().value;
+  for (const [id, target] of targets) {
+    const label = document.createElement("label");
+    const control = document.createElement("input");
+    control.type = "radio";
+    control.name = "target";
+    control.value = id;
+    control.checked = id === selectedTarget;
+    label.append(control, target.label);
+    targetOptions.append(label);
+  }
   let mode = "coverage";
   let activeGroup;
   let selectedRadius = data.defaultRadius;
@@ -65,7 +76,7 @@
 
   function configureDirections() {
     const available = [...directions.values()].filter((direction) =>
-      groups.has(key(targetControl.value, direction.id)));
+      groups.has(key(selectedTarget, direction.id)));
     directionControl.replaceChildren(...available.map((direction) => new Option(direction.label, direction.id)));
     directionControl.value = available.some((direction) => direction.id === preferredDirection)
       ? preferredDirection : available[0].id;
@@ -74,8 +85,8 @@
 
   function configureComparison() {
     const comparisons = [...directionControl.options].filter((option) => option.value !== directionControl.value);
-    comparisonControl.replaceChildren(new Option("No second direction", ""),
-      ...comparisons.map((option) => new Option(option.text, option.value)));
+    comparisonControl.replaceChildren(new Option("No comparison", ""), ...comparisons.map((option) =>
+      new Option(comparisonLabel(option.value), option.value)));
     if (comparisons.some((option) => option.value === preferredComparison)) {
       comparisonControl.value = preferredComparison;
     } else if (preferredComparison === directionControl.value) {
@@ -86,7 +97,7 @@
   }
 
   function configureRadius() {
-    activeGroup = groups.get(key(targetControl.value, directionControl.value));
+    activeGroup = groups.get(key(selectedTarget, directionControl.value));
     const closest = activeGroup.reduce((best, scenario, position) =>
       Math.abs(scenario.r - selectedRadius) < Math.abs(activeGroup[best].r - selectedRadius) ? position : best, 0);
     radiusControl.max = String(activeGroup.length - 1);
@@ -132,38 +143,53 @@
     return element;
   }
 
-  const coverages = data.scenarios.flatMap((scenario) =>
-    [scenario.intervals.independent?.coverage, scenario.intervals.oracle?.coverage]).filter(finite);
+  const coverages = data.scenarios.flatMap(({intervals}) =>
+    [intervals.independent, intervals.oracle, intervals.robust].map((interval) => interval?.coverage)).filter(finite);
   const smallest = coverages.reduce((a, b) => Math.min(a, b), nominal);
   const largest = coverages.reduce((a, b) => Math.max(a, b), nominal);
   const coverageLo = Math.max(0, Math.min(0.90, Math.floor((smallest - 0.001) / 0.05) * 0.05));
   const coverageHi = Math.min(1, Math.max(largest + 0.012, nominal + 0.02));
   const independentCoverage = (row) => row.intervals.independent.coverage;
   const oracleCoverage = (row) => row.intervals.oracle.coverage;
+  const budgetCoverage = (row) => row.intervals.robust?.coverage;
   const independentGain = (row) => row.independentGain;
   const oracleGain = (row) => row.oracleGain;
   const floorGain = (row) => row.guaranteedGain;
+
+  function comparisonLabel(id) {
+    const direction = id === "independence-worst" ? "worst direction" : directions.get(id).label.toLowerCase();
+    return "Independent fit, " + direction;
+  }
 
   function plot(row, comparator) {
     const width = Math.max(260, Math.round(chart.getBoundingClientRect().width));
     const compact = width < 480;
     const height = compact ? 250 : 334;
-    const bounds = {left: 51, right: width - (compact ? 98 : 130), top: 14, bottom: height - 41};
+    const bounds = {left: 51, right: width - (compact ? 98 : 156), top: 14, bottom: height - 41};
     const coverageMode = mode === "coverage";
     const covarianceLabel = compact ? "Known cov." : "Known covariance";
-    const comparisonName = {
-      cancellation: "Cancellation",
-      opposite: "Opposite",
-      "independence-worst": "Worst direction"
-    }[comparator[0]?.direction] || "Comparison";
+    const comparisonDirection = {
+      cancellation: "cancel.",
+      opposite: "opposite",
+      "independence-worst": "worst"
+    }[comparator[0]?.direction];
+    const comparisonName = (compact ? "Indep., " : "Independent, ") + comparisonDirection;
     const series = coverageMode ? [
-      {label: comparisonName, rows: comparator, value: independentCoverage, color: palette.compare, weight: 2, dash: "6 5"},
-      {label: covarianceLabel, rows: activeGroup, value: oracleCoverage, color: palette.reference, weight: 1.5},
-      {label: "Independence", rows: activeGroup, value: independentCoverage, color: palette.main, weight: 2.1}
+      {id: "comparison", label: comparisonName, rows: comparator, value: independentCoverage,
+        color: palette.compare, labelColor: palette.compareLabel, weight: 2.0, dash: "6 5"},
+      {id: "known-covariance", label: covarianceLabel, rows: activeGroup, value: oracleCoverage,
+        color: palette.reference, weight: 2.5, marker: 7.5},
+      {id: "budget-only", label: compact ? "Budget-only" : "Budget-only interval", rows: activeGroup,
+        value: budgetCoverage, color: palette.budget, weight: 1.9, dash: "7 4", marker: 5.8},
+      {id: "independent", label: "Independence", rows: activeGroup, value: independentCoverage,
+        color: palette.main, weight: 2.1}
     ] : [
-      {label: "Independence", rows: activeGroup, value: independentGain, color: palette.reference, weight: 1.5, dash: "5 4"},
-      {label: covarianceLabel, rows: activeGroup, value: oracleGain, color: palette.compare, weight: 1.8},
-      {label: "Minimum gain", rows: activeGroup, value: floorGain, color: palette.main, weight: 2.1}
+      {id: "independent", label: "Independence", rows: activeGroup, value: independentGain,
+        color: palette.reference, weight: 1.5, dash: "5 4"},
+      {id: "known-covariance", label: covarianceLabel, rows: activeGroup, value: oracleGain,
+        color: palette.compare, labelColor: palette.compareLabel, weight: 1.8},
+      {id: "minimum-gain", label: "Minimum gain", rows: activeGroup, value: floorGain,
+        color: palette.main, weight: 2.1}
     ];
     const values = series.flatMap((item) => item.rows.map(item.value)).filter(finite);
     const lo = coverageMode ? coverageLo : 0;
@@ -179,16 +205,17 @@
     const scenario = "At overlap " + decimal(row.r) + " in the selected covariance direction (" +
       directions.get(row.direction).label + "), ";
     description.textContent = coverageMode
-      ? scenario + "the independence interval has analytic coverage " + coverageText(row.intervals.independent) +
-        ", and the known covariance interval has analytic coverage " + coverageText(row.intervals.oracle) +
-        ". The nominal coverage is " + pct(nominal, 0) + "."
+      ? scenario + "analytic coverage is " + coverageText(row.intervals.independent) + " under independence, " +
+        coverageText(row.intervals.oracle) + " with known covariance, and " + coverageText(row.intervals.robust) +
+        " for the budget-only interval. The nominal coverage is " + pct(nominal, 0) + "."
       : scenario + "the independent claim is " + pct(independentGain(row)) +
         " posterior variance saved, with a whole-budget minimum of " + pct(floorGain(row)) + ".";
     const layers = [];
     for (const tick of yTicks) {
       const isNominal = coverageMode && Math.abs(tick - nominal) < 1e-10;
       layers.push(makeSvg("line", {x1: bounds.left, x2: bounds.right, y1: py(tick), y2: py(tick),
-        stroke: isNominal ? palette.rule : palette.grid, "stroke-dasharray": isNominal ? "4 4" : "none"}));
+        stroke: isNominal ? palette.rule : palette.grid, "stroke-dasharray": isNominal ? "4 4" : "none",
+        class: isNominal ? "nominal-rule" : "grid-rule"}));
       layers.push(makeSvg("text", {x: bounds.left - 7, y: py(tick) + 4, "text-anchor": "end",
         "font-size": 12, "font-weight": isNominal ? 720 : 450}, pct(tick, 0)));
     }
@@ -208,7 +235,7 @@
       const points = item.rows.filter((scenario) => finite(item.value(scenario))).map((scenario) =>
         px(scenario.r).toFixed(2) + "," + py(item.value(scenario)).toFixed(2));
       if (points.length) layers.push(makeSvg("path", {d: "M" + points.join("L"), fill: "none", stroke: item.color,
-        "stroke-width": item.weight, "stroke-dasharray": item.dash || "none",
+        "data-series": item.id, "stroke-width": item.weight, "stroke-dasharray": item.dash || "none",
         "stroke-linecap": "round", "stroke-linejoin": "round"}));
     }
 
@@ -223,7 +250,8 @@
       const baseline = Math.max(previous + rowGap, Math.min(lowest, item.y + 4));
       layers.push(makeSvg("line", {x1: px(item.end.r), x2: bounds.right + 5,
         y1: item.y, y2: baseline - 4, stroke: item.color, "stroke-width": 1}));
-      layers.push(makeSvg("text", {x: bounds.right + 8, y: baseline, class: "series-label"}, item.label));
+      layers.push(makeSvg("text", {x: bounds.right + 8, y: baseline, class: "series-label",
+        "data-series": item.id, style: "fill: " + (item.labelColor || item.color)}, item.label));
       previous = baseline;
     });
 
@@ -231,8 +259,8 @@
     layers.push(makeSvg("line", {x1: selectedX, x2: selectedX, y1: bounds.top, y2: bounds.bottom,
       "stroke-dasharray": "3 4", stroke: palette.axis}));
     for (const item of series.filter((item) => item.rows === activeGroup && finite(item.value(row)))) {
-      layers.push(makeSvg("circle", {cx: selectedX, cy: py(item.value(row)), r: 4.5, fill: item.color,
-        stroke: "#ffffff", "stroke-width": 1.25}));
+      layers.push(makeSvg("circle", {cx: selectedX, cy: py(item.value(row)), r: item.marker || 4.0, fill: item.color,
+        "data-series": item.id, stroke: "#ffffff", "stroke-width": 1}));
     }
     const alignRight = selectedX > bounds.right - 70;
     const labelX = selectedX + (alignRight ? -9 : 9);
@@ -255,15 +283,15 @@
   function renderFigureText(row, direction, comparator) {
     const coverageMode = mode === "coverage";
     const alt = comparator.find((scenario) => Math.abs(scenario.r - row.r) < 1e-12);
-    fill("coverage-title", coverageMode ? "Coverage as overlap increases" : "Posterior variance saved");
+    fill("coverage-title", coverageMode ? "The independent fit has " + coverageText(row.intervals.independent) + " analytic coverage"
+      : "Known covariance gives a minimum gain of " + pct(floorGain(row)));
     fill("direction-note", direction.description);
-    const otherDirection = alt ? directions.get(alt.direction).label.toLowerCase() : "";
     byId("gain-result").hidden = coverageMode;
     fill("selected-gain", pct(oracleGain(row)));
     const context = coverageMode
       ? "Analytic coverage of nominal " + pct(nominal, 0) + " intervals under synthetic dependence." +
-        (alt ? " The comparison assumes independence in the " + otherDirection +
-          " (" + coverageText(alt.intervals.independent) + " at the selected overlap)." : "")
+        " At the selected overlap the budget-only interval covers " + coverageText(row.intervals.robust) + "." +
+        (alt ? " “" + comparisonLabel(alt.direction) + "” has " + coverageText(alt.intervals.independent) + " coverage." : "")
       : "Gains are relative to the regional-only posterior variance.";
     fill("figure-caption", context);
   }
@@ -359,10 +387,9 @@
   }
 
   function renderArticleSummary(defaultRow) {
+    fill("intro-nominal", pct(nominal, 0));
     fill("intro-direction", directions.get(defaultRow.direction).label.toLowerCase());
     fill("intro-radius", decimal(defaultRow.r, 2));
-    fill("intro-nominal", pct(nominal, 0));
-    fill("intro-coverage", coverageText(defaultRow.intervals.independent));
     byId("intro-finding").hidden = false;
     const allIntervals = data.scenarios.flatMap((scenario) => Object.values(scenario.intervals));
     const simulated = allIntervals.filter((interval) => finite(interval.simCoverage));
@@ -409,7 +436,8 @@
       " analytic coverage along the specified cancellation direction.");
   }
 
-  targetControl.addEventListener("change", () => {
+  targetOptions.addEventListener("change", (event) => {
+    selectedTarget = event.target.value;
     configureDirections();
     configureRadius();
     render();

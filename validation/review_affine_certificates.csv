@@ -1,5 +1,5 @@
 "scenario","target","perspective_parameter","certified_gap_people_squared","sion_gap_people_squared"
 "default","total",0.454117669074273,0,0
 "default","area",0,0,0
-"correlated_tighter_prior","total",1,1.13686837721616e-07,1.13686837721616e-07
+"correlated_tighter_prior","total",1,0,2.27373675443232e-07
 "correlated_tighter_prior","area",0.114178202539283,0,2.8421709430404e-08

@@ -29,10 +29,22 @@ main <- function() {
   fit_from_source <- getExportedValue("benchmarkaudit", "fit_local")
   stopifnot(isTRUE(all.equal(fit_from_source(3, 0, matrix(4), matrix(1))$mean, 2.4)))
   unloadNamespace("benchmarkaudit")
+  # The analysis pin must not govern installation or standard package checks.
+  writeLines("R=0.0.0", "runtime.lock")
   expect_success("make", "check", "make check")
   expect_success("make", "install", "make install")
   library(benchmarkaudit, lib.loc = ".build/library")
   stopifnot(isTRUE(all.equal(fit_local(3, 0, matrix(4), matrix(1))$mean, 2.4)))
+  example <- cchs_example()
+  fit <- fit_local(example$y, example$prior_mean, example$prior_cov, example$D)
+  target <- example$targets$total$vector
+  audit <- benchmark_audit(fit, example$w, example$s, target, radius = .95)
+  interval <- robust_interval(fit, example$z, example$w, example$s, target, radius = .95)
+  affine <- full_affine_interval(fit, example$z, example$w, example$s, target, radius = .95)
+  stopifnot(!dir.exists("analysis"), round(100 * audit$independent_gain, 2) == 48.23,
+            round(100 * audit$guaranteed_gain, 2) == 2.07,
+            interval$half_width > 0, affine$half_width > 0)
+  cat("PASS installed CCHS example with bundled public margins.\n")
 }
 
 main()

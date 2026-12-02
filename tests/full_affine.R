@@ -82,7 +82,7 @@ affine_close(tiny$half_width / (sqrt(pi / 2) * tiny$sd * 1e-17), 1)
 cat("PASS full-affine scale invariance and positive tiny-level half-width\n")
 
 scalar <- fit_local(0, 0, matrix(30), matrix(1))
-for (setup in list(c(weight = 3, se = 1e-16), c(weight = 100, se = 1e-14))) {
+for (setup in list(c(weight = 4, se = 1e-16), c(weight = 128, se = 1e-14))) {
   weight <- setup[["weight"]]
   se <- setup[["se"]]
   interval <- full_affine_interval(scalar, weight, weight, se, 1, .95)
@@ -92,6 +92,14 @@ for (setup in list(c(weight = 3, se = 1e-16), c(weight = 100, se = 1e-14))) {
   affine_close(interval$sd / expected_sd, 1)
   affine_close(interval$worst_cross_cov / (se^2 / weight), 1)
 }
+interval <- full_affine_interval(scalar, 3, 3, 1e-16, 1, .95)
+b <- interval$benchmark_weight
+loading <- (1 - 2 * b) - b
+u <- abs(b) * 1e-16
+a <- max(0, (30 * loading - .95 * u) / 31)
+expected_sd <- sqrt(30 * (loading - a)^2 + a^2 + u^2 + 2 * .95 * a * u)
+affine_close(interval$area_weights / a, 1)
+affine_close(interval$sd / expected_sd, 1)
 pair <- fit_local(c(1, 2), c(0, 0), diag(2), diag(2))
 interval <- full_affine_interval(pair, 1, c(1, 1), 1e-17, c(1, 1), 1)
 stopifnot(interval$perspective == 1, all(interval$area_weights == 0))
@@ -102,7 +110,9 @@ cat("PASS full-affine very precise benchmark-only endpoints and covariance certi
 
 epsilon <- .Machine$double.eps
 interval <- full_affine_interval(pair, 1, c(1, 1), 1e-18, c(1, 1 + epsilon), 0)
-expected_variance <- epsilon^2 / 4 + 1e-36 * (1 + epsilon / 2)^2 / (1 + 1e-36)
+# The continuous solution (1 + epsilon / 2) sits between two doubles. The
+# minimum at a representable benchmark coefficient is attained with b = 1.
+expected_variance <- epsilon^2 / 2 + 1e-36
 affine_close(interval$variance / expected_variance, 1)
 cat("PASS full-affine nearly parallel target retains a small independent contrast\n")
 
@@ -120,3 +130,47 @@ interval <- full_affine_interval(local, 0, weights, se, target, 1)
 conditioned <- update_benchmark(local, 0, weights, se, interval$worst_cross_cov)
 affine_close(interval$variance, drop(crossprod(target, conditioned$cov %*% target)))
 cat("PASS full-affine nearly singular unit-radius covariance round trip\n")
+
+target <- c(1, 1 + 2 * epsilon)
+se <- 1e-18
+interval <- full_affine_interval(pair, 0, c(1, 1), se, target, 0)
+loading <- target - interval$benchmark_weight
+a <- interval$area_weights
+actual_sd <- sqrt(sum((loading - a)^2) + sum(a^2) + (se * interval$benchmark_weight)^2)
+optimal_sd <- sqrt(epsilon^2 + se^2)
+stopifnot(interval$sd / actual_sd >= 1 - 1e-12,
+          actual_sd / optimal_sd <= 1 + 1e-12,
+          2 * pnorm(interval$half_width / actual_sd) - 1 >= .95 - 1e-12)
+cat("PASS full-affine reported risk follows stored near-parallel coefficients\n")
+
+benchmark_coefficient <- 6004799503160661
+target <- c(2^54, benchmark_coefficient)
+se <- 2^-60
+radius <- .95
+interval <- full_affine_interval(pair, 0, c(3, 1), se, target, radius)
+b <- interval$benchmark_weight
+# 2*b and the intermediate subtraction are exact in this range. Evaluating
+# 3*b directly would round away the nonzero first loading.
+loading <- c((target[1] - 2 * b) - b, target[2] - b)
+a <- interval$area_weights
+q <- sqrt(sum(a^2))
+u <- abs(b) * se
+actual_sd <- sqrt(sum((loading - a)^2) + q^2 + u^2 + 2 * radius * q * u)
+stopifnot(interval$sd / actual_sd >= 1 - 1e-12,
+          actual_sd < .72,
+          2 * pnorm(interval$half_width / actual_sd) - 1 >= .95 - 1e-12)
+cat("PASS full-affine large integer coefficients keep their actual coverage\n")
+
+observations <- c(1e308, 1e308, -1e308, -1e308)
+for (order in list(1:4, c(1, 3, 2, 4))) {
+  local <- fit_local(observations[order], numeric(4), 1e4 * diag(4), diag(4))
+  interval <- full_affine_interval(local, 0, numeric(4), 1, rep(1, 4), .95)
+  stopifnot(is.finite(interval$center), interval$center == 0)
+}
+cat("PASS full-affine center is invariant to cancelling near-maximum observations\n")
+
+local <- fit_local(0, 0, matrix(1), matrix(1))
+interval <- full_affine_interval(local, .1, 1, 1e-18, 1, .95)
+stopifnot(interval$center == .1, interval$half_width > 0,
+          interval$lower == .1 - 2^-56, interval$upper == .1 + 2^-56)
+cat("PASS full-affine interval bounds retain a width smaller than a center ulp\n")

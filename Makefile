@@ -1,20 +1,23 @@
 R_SCRIPT ?= Rscript
-PYTHON ?= python3
 NODE ?= node
 UV ?= uv
 FIGURE_CACHE ?= $(CURDIR)/.build/uv-cache
+PYTHON_INSTALL ?= $(CURDIR)/.build/uv-python
+FIGURE_PYTHON := $(shell sed -n 's/^FIGURE_PYTHON=//p' runtime.lock)
+PYTHON ?= $(UV) run --no-project --python "$(FIGURE_PYTHON)" python
+UV_ENV = UV_CACHE_DIR="$(FIGURE_CACHE)" UV_PYTHON_INSTALL_DIR="$(PYTHON_INSTALL)"
 .DEFAULT_GOAL := all
 .NOTPARALLEL:
 .PHONY: all runtime test validation verify-demo demo-report figures package check install archive-check browser-check release-check
 
-all: runtime test validation demo-report figures
+all: runtime test validation demo-report figures verify-demo
 
 runtime:
 	@$(R_SCRIPT) --vanilla -e 'stopifnot(as.character(getRversion()) == sub("^R=", "", readLines("runtime.lock")[1]))'
 
 test: runtime
 	$(R_SCRIPT) --vanilla tools/test.R
-	$(PYTHON) -B data-raw/test_extract.py
+	$(UV_ENV) $(PYTHON) -B data-raw/test_extract.py
 
 validation: runtime
 	$(R_SCRIPT) --vanilla analysis/run.R
@@ -27,20 +30,20 @@ demo-report:
 
 figures:
 	@mkdir -p .build/matplotlib
-	UV_CACHE_DIR="$(FIGURE_CACHE)" UV_PROJECT_ENVIRONMENT="$(CURDIR)/.build/figure-env" \
-	  MPLCONFIGDIR="$(CURDIR)/.build/matplotlib" $(UV) run --project analysis/figures --locked --no-python-downloads \
+	$(UV_ENV) UV_PROJECT_ENVIRONMENT="$(CURDIR)/.build/figure-env" \
+	  MPLCONFIGDIR="$(CURDIR)/.build/matplotlib" $(UV) run --project analysis/figures --locked --python "$(FIGURE_PYTHON)" \
 	  python -B analysis/figures/render.py
 
-package: runtime
+package:
 	$(R_SCRIPT) --vanilla tools/package.R build
 
-check: runtime
+check:
 	$(R_SCRIPT) --vanilla tools/package.R check
 
-install: runtime
+install:
 	$(R_SCRIPT) --vanilla tools/package.R install
 
-archive-check: runtime
+archive-check:
 	$(R_SCRIPT) --vanilla tools/test-archive.R
 
 browser-check:

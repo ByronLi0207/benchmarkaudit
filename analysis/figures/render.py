@@ -4,7 +4,9 @@ import csv
 import math
 from pathlib import Path
 
-from figure_style import COLORS, SANS, finish, new_figure, style_axes
+from figure_style import COLORS, SANS, new_figure, style_axes
+from matplotlib import pyplot as plt
+from matplotlib.lines import Line2D
 from matplotlib.ticker import PercentFormatter
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,21 +37,35 @@ def default_rows(table):
 
 
 def finish_readable(fig, note, source, filename):
-    # Give the larger note its own line above the template's source and credit.
+    """Use the template margins with extra space around the enlarged footer."""
     layout = fig._layout
-    layout["u"] *= 1.45
-    fig.text(layout["left"], 0.154, "Note: " + note, fontsize=8.6 * layout["u"],
-             color=COLORS["dek"], family=SANS, va="top")
-    finish(fig, note=None, source=source, credit=CREDIT, path=VALIDATION / filename)
+    left, right = layout["left"], layout["right"]
+    footer_scale = layout["u"] * 1.45
+    ax = layout["ax"]
+    fig.canvas.draw()
+    labels = ax.get_tightbbox(fig.canvas.get_renderer())
+    overflow = left - fig.transFigure.inverted().transform_bbox(labels).x0
+    if overflow > 0:
+        pos = ax.get_position()
+        ax.set_position([pos.x0 + overflow, pos.y0, pos.width - overflow, pos.height])
+
+    if note:
+        fig.text(left, 0.169, "Note: " + note, fontsize=8.6 * footer_scale,
+                 color=COLORS["dek"], family=SANS, va="top")
+    fig.text(left, 0.122, "Source: " + source, fontsize=8.6 * footer_scale,
+             color=COLORS["muted"], family=SANS, va="top")
+    fig.text(left, 0.071, CREDIT, fontsize=8.8 * footer_scale, fontweight="bold",
+             color=COLORS["ink"], family=SANS, va="top")
+    fig.add_artist(Line2D([left, right], [0.022, 0.022], color=COLORS["ink"], lw=0.8 * layout["u"]))
+    fig.savefig(VALIDATION / filename, dpi=fig.dpi, facecolor="white")
+    plt.close(fig)
 
 
 def coverage_figure(frontier, simulations, area_count):
     simulated = default_rows(simulations)
     independent = simulated["independent"]
-    known = simulated["oracle"]
     p_ind = float(independent["simulated_coverage"])
-    p_joint = float(known["simulated_coverage"])
-    nominal = float(known["analytic_coverage"])
+    nominal = float(simulated["direct"]["analytic_coverage"])
     radius = float(independent["radius"])
     fig, ax = new_figure(
         f"Assuming independence, {percent(p_ind)} of simulated intervals covered the total.",
@@ -62,34 +78,47 @@ def coverage_figure(frontier, simulations, area_count):
     position = ax.get_position()
     ax.set_position([position.x0, 0.275, position.width, position.y1 - 0.275])
     style_axes(ax, grid_axis="y")
-    for method, color, linestyle in (
-        ("oracle", COLORS["dek"], (0, (4, 3))),
-        ("independent", COLORS["main"], "-"),
+    curves = {method: [] for method in ("direct", "robust", "independent")}
+    for row in frontier:
+        if row["target"] == "total" and row["direction"] == "cancellation" and row["method"] in curves:
+            curves[row["method"]].append((float(row["radius"]), float(row["coverage"])))
+    for curve in curves.values():
+        curve.sort()
+    shared = curves["direct"] == curves["robust"]
+    for method, color, linestyle, label in (
+        ("direct", COLORS["dek"], (0, (4, 3)), "Regional direct and budget-only" if shared else "Regional direct"),
+        ("robust", COLORS["ink"], (0, (1, 2)), "Budget-only interval"),
+        ("independent", COLORS["main"], "-", "Assumed independence"),
     ):
-        curve = sorted(
-            (
-                (float(row["radius"]), float(row["coverage"]))
-                for row in frontier
-                if row["target"] == "total"
-                and row["direction"] == "cancellation"
-                and row["method"] == method
-            )
-        )
-        x, y = zip(*curve)
-        ax.plot(x, y, color=color, linestyle=linestyle, lw=2.2)
+        if shared and method == "robust":
+            continue
+        x, y = zip(*curves[method])
+        ax.plot(x, y, color=color, linestyle=linestyle, lw=2.2, label=label)
+
+    if shared:
+        axis_x, coverage = curves["direct"][0]
+        ax.annotate("Shared analytic coverage", (axis_x, coverage),
+                    xytext=(11, 10), textcoords="offset points", fontsize=11.5,
+                    color=COLORS["dek"], family=SANS, va="bottom")
 
     ax.axvline(radius, color=COLORS["neutral"], lw=0.9)
-    for point, label, color, offset, align in (
-        (p_ind, "Assumed independence", COLORS["main"], -9, "top"),
-        (p_joint, "Known covariance", COLORS["ink"], 10, "bottom"),
+    for method, label, color, marker, fill, size, offset, align in (
+        ("direct", "Regional direct", COLORS["dek"], "o", "white", 10, -11, "top"),
+        ("robust", "Budget-only interval", COLORS["ink"], "D", COLORS["ink"], 4.8, 11, "bottom"),
+        ("independent", "Assumed independence", COLORS["main"], "o", COLORS["main"], 7.5, -9, "top"),
     ):
-        ax.plot(radius, point, "o", ms=7.5, color=color, markeredgecolor="white",
-                markeredgewidth=1.3, zorder=4)
+        point = float(simulated[method]["simulated_coverage"])
+        edge = color if method == "direct" else "white"
+        ax.plot(radius, point, marker, ms=size, markerfacecolor=fill, markeredgecolor=edge,
+                markeredgewidth=0.9, zorder=4, label=method + " simulation")
+        leader = None if method == "independent" else {
+            "arrowstyle": "-", "color": color, "lw": 0.75, "relpos": (1, 0.5), "shrinkB": 5,
+        }
         ax.annotate(
             f"{label}  {percent(point)}",
             (radius, point), xytext=(-11, offset), textcoords="offset points",
             ha="right", va=align, family=SANS, fontsize=11.5, fontweight="bold",
-            color=color,
+            color=color, arrowprops=leader,
         )
     ax.set_xlim(-0.017, 1.045)
     ax.set_ylim(0.795, 1.005)
@@ -123,9 +152,9 @@ def variance_cover(frontier, area_count):
     )
     style_axes(ax, grid_axis=None)
     x_upper = math.ceil(independent * 10) / 10 + 0.10
-    positions = [0.76, 0.24]
+    positions = [0.65, 0.35]
     bars = ax.barh(
-        positions, [independent, floor], height=0.44,
+        positions, [independent, floor], height=0.16,
         color=[COLORS["neutral"], COLORS["main"]],
     )
     ax.bar_label(
@@ -139,7 +168,7 @@ def variance_cover(frontier, area_count):
     ax.set_ylim(-0.04, 1.04)
     finish_readable(
         fig,
-        note="The minimum covers all directions and overlaps in the budget.",
+        note=None,
         source="validation/frontier.csv and published_margins.csv.",
         filename="cover.png",
     )

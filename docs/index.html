@@ -22,23 +22,25 @@
   </nav>
   <main id="top">
     <h1>Benchmark overlap in small-area estimation</h1>
-    <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
-    <p class="lede">A survey total and its regional estimates can share sampling errors. Treating those estimates as independent can lower interval coverage.</p>
-    <p class="lede" id="intro-finding" hidden>In the <span id="intro-direction"></span> at synthetic overlap <i>r</i> = <span id="intro-radius"></span>, the nominal <span id="intro-nominal"></span> independence interval for British Columbia’s provincial total has <strong id="intro-coverage"></strong> analytic coverage.</p>
+    <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time> · <a href="#cite-this-work">Cite this work</a></p>
+    <p class="lede">A survey total can share sampling errors with its regional estimates.</p>
+    <p class="lede" id="intro-finding" hidden>The example starts with nominal <span id="intro-nominal"></span> intervals for British Columbia’s provincial total at overlap <i>r</i> = <span id="intro-radius"></span> in the synthetic <span id="intro-direction"></span>.</p>
 
     <p id="loading" role="status">Loading the scenario data…</p>
     <noscript><p>JavaScript is needed to select the local scenario results.</p></noscript>
 
     <figure class="wide" id="explorer" hidden>
-      <p class="figure-title" id="coverage-title"></p>
-      <p class="figure-subtitle" id="direction-note"></p>
-      <div class="controls" role="group" aria-label="Chart controls">
-        <label for="target">Target <select id="target"></select></label>
-        <label for="direction">Covariance direction <select id="direction" aria-describedby="direction-note"></select></label>
+      <div class="figure-heading">
+        <h2 class="figure-title" id="coverage-title"></h2>
         <span class="metric-options" role="group" aria-label="Chart measure">
           <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
           <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
         </span>
+      </div>
+      <div class="controls" role="group" aria-label="Scenario controls">
+        <div id="target-options" class="target-options" role="group" aria-label="Target"></div>
+        <label for="direction">Covariance direction <select id="direction" aria-describedby="direction-note"></select></label>
+        <p class="figure-subtitle" id="direction-note"></p>
         <div class="radius-control">
           <label for="radius">Overlap <i>r</i></label>
           <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
@@ -53,7 +55,7 @@
         Figure 1. <span id="figure-caption"></span> <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span> <a href="data.js">Generated scenario data</a> use scales from the Canadian Community Health Survey.
         <details id="comparison-settings">
           <summary>Compare directions</summary>
-          <label for="comparison">Second direction <select id="comparison"></select></label>
+          <label for="comparison">Comparison curve <select id="comparison"></select></label>
         </details>
       </figcaption>
     </figure>
@@ -173,7 +175,7 @@
 
     <section aria-labelledby="references">
       <h2 id="references">References</h2>
-      <p>Run <code>citation("benchmarkaudit", lib.loc = ".build/library")</code> from the repository root to cite the package.</p>
+      <p id="cite-this-work">ByronLi0207 (2026). <cite>Benchmark Overlap Audit</cite> (version 0.1.0) [Computer software]. Run <code>citation("benchmarkaudit", lib.loc = ".build/library")</code> from the repository root for the R citation.</p>
       <ul>
         <li><a href="https://doi.org/10.1198/016214506000000591">State-space benchmarking with correlated survey errors</a></li>
         <li><a href="https://arxiv.org/abs/2203.12195">Bayesian small-area models with uncertain benchmarks</a></li>

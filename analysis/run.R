@@ -2,7 +2,7 @@
 for (file in sort(list.files("R", pattern = "[.]R$", full.names = TRUE))) source(file)
 for (file in c("designs.R", "simulation.R", "cases.R", "report.R",
                "review_acs.R", "review_comparisons.R", "review_metro.R", "review_refit.R",
-               "review_vintage.R")) {
+               "review_vintage.R", "review_rank.R")) {
   source(file.path("analysis", file))
 }
 
@@ -142,6 +142,7 @@ earlier_metro <- read_acs_metro(path = "inst/extdata/acs_metro_b17001_2019.csv")
 review$metro <- run_review_metro(metro, repetitions, seed + 3L)
 run_review_vintage(metro, earlier_metro)
 run_review_refits(cchs, metro, earlier_metro, seed + 6L, default_radius)
+run_rank_example()
 write_report(cchs, observed, sensitivity, unname(summaries), scenarios, simulations,
              conditional, do.call(rbind, witness_rows), do.call(rbind, direction_rows),
              checks, seed, repetitions, default_radius, review)

@@ -39,6 +39,11 @@ when the corresponding source coefficient is zero. Within the interval,
 the problem at fixed \eqn{p} is a Gaussian linear prediction problem with
 inflated sampling variances. The solver also checks the endpoint solutions.
 
+With a very precise benchmark, rounding \eqn{b} can materially change the
+target loading \eqn{t-a-bw}. The solver reevaluates the risk using the returned
+coefficients. When rounding changes the risk appreciably, it also refits the
+area coefficients at nearby representable benchmark coefficients.
+
 Under fixed prior, design covariance and benchmark inputs, the centered
 Gaussian error has variance no greater than the returned worst-case
 variance for any sampling cross-covariance within the budget. The interval
@@ -46,9 +51,9 @@ therefore has at least the requested prior-predictive coverage, averaging
 over the latent area quantities and sampling errors. The result compares
 with \code{robust_interval()}, whose area coefficients are determined by a
 single benchmark coefficient. By the minimax theorem, the optimal full
-affine variance equals the local posterior target variance multiplied by
+affine variance in real arithmetic equals the local posterior target variance multiplied by
 one minus the least fractional gain from \code{benchmark_audit()}.
-Under the same fixed Gaussian model, the returned interval minimizes the
+Under the same fixed Gaussian model, the real-arithmetic solution minimizes the
 worst expected length among measurable intervals, including intervals with
 data-dependent length, that meet the coverage level at every feasible covariance.
 }
@@ -56,15 +61,18 @@ data-dependent length, that meet the coverage level at every feasible covariance
 A list containing \code{center}, \code{lower}, \code{upper}, \code{sd},
 \code{variance}, \code{half_width} and \code{level}. The worst-case error
 standard deviation and variance come from the chosen center.
+Each endpoint is moved outward by one representable step when ordinary
+rounding would put it inside the interval defined by the center and half-width.
 \code{area_weights} and \code{benchmark_weight} give its coefficients.
-\code{worst_cross_cov} is a feasible least-favorable sampling cross-covariance
-up to numerical tolerance. \code{perspective} gives the minimizing \eqn{p}
+\code{worst_cross_cov} is a feasible sampling cross-covariance that attains
+the selected rule's worst-case error variance up to numerical tolerance.
+\code{perspective} gives the minimizing \eqn{p} for the selected rule
 and is \code{NA} at radius zero. At a nonunique optimum the solver returns
 one minimizer.
 }
 \references{
 \emph{Covariance Intersection for Partially Correlated Random Vectors},
-Section IV. \doi{10.1109/TAC.2017.2718243}.
+Section III. \doi{10.1109/TAC.2017.2718243}.
 
 \emph{On General Minimax Theorems}, Theorem 3.4 and its corollary.
 \doi{10.2140/pjm.1958.8.171}.

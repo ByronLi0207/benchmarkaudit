@@ -480,10 +480,13 @@ check("the restricted interval finds the optimum at a precise benchmark kink", f
             abs(exact$sd / 1e-12 - 1) < 1e-14)
 
   fit <- fit_local(0, 0, matrix(1e8), matrix(1e8))
-  # The rounded reciprocal of 161 does not multiply back to one.
+  # The binary64 reciprocal of 161 differs from the rational reciprocal.
   exact <- robust_interval(fit, 161, 161, 1e-12, 1, .95)
-  stopifnot(exact$benchmark_weight == 1 / 161, exact$center == 1,
-            abs(exact$sd / (1e-12 / 161) - 1) < 1e-14)
+  loading <- 39 * 2^-59
+  noise <- 1e-12 / 161
+  expected <- sqrt(5e7 * loading^2 + noise^2 + 2 * .95 * 5000 * loading * noise)
+  stopifnot(exact$benchmark_weight == 1 / 161, exact$center == 1 - 2^-53,
+            exact$local_target == loading, abs(exact$sd / expected - 1) < 1e-14)
 
   prior <- 1e-6
   design <- 500
@@ -596,6 +599,82 @@ check("near-proportional minimax widths resolve the narrow search region", funct
   }
   optimal <- optimize(reference, c(-.5, 1.5), tol = 1e-10)$objective
   stopifnot(abs(result$sd / optimal - 1) < 1e-8)
+})
+
+check("restricted centers accumulate cancelling products beyond the double range", function() {
+  for (values in list(c(1e308, 1e308, -1e308, -1e308, 6),
+                      c(1e308, -1e308, 1e308, -1e308, 6))) {
+    fit <- fit_local(values, numeric(5), 1e4 * diag(5), diag(5))
+    for (scale in c(1, 1e100)) {
+      target <- c(rep(scale, 4), 1)
+      interval <- robust_interval(fit, 0, numeric(5), 1, target, .95)
+      stopifnot(is.finite(interval$center))
+      close_enough(interval$center, fit$mean[5], tolerance = 1e-14)
+    }
+  }
+})
+
+check("a nearly aligned independent restricted rule chooses the closest useful double", function() {
+  fit <- fit_local(numeric(2), numeric(2), diag(2), diag(2))
+  eps <- .Machine$double.eps
+  s <- 1e-18
+  interval <- robust_interval(fit, 0, c(1, 1), s, c(1, 1 + 2 * eps), 0)
+  expected <- sqrt(eps^2 + ((1 + eps) * s)^2)
+  coverage <- 2 * pnorm(interval$half_width / expected) - 1
+  stopifnot(interval$benchmark_weight == 1 + eps,
+            identical(interval$local_target, c(-eps, eps)),
+            abs(interval$sd / expected - 1) < 1e-14,
+            abs(coverage - .95) < 1e-14)
+})
+
+check("restricted risk and center retain the exact residual of rounded coefficients", function() {
+  fit <- fit_local(c(2, 0), numeric(2), diag(2), diag(2))
+  coefficient <- 6004799503160661
+  s <- 2^-60
+  radius <- .95
+  interval <- robust_interval(fit, 0, c(3, 1), s, c(2^54, coefficient), radius)
+  # As integers 3 * coefficient is 2^54 - 1, although R rounds that
+  # product to 2^54. The rule retains one unit of the first local estimate.
+  noise <- coefficient * s
+  expected <- sqrt(.5 + noise^2 + radius * noise)
+  independent_sd <- sqrt(.5 + noise^2)
+  witness_sd <- sqrt(.5 + noise^2 + coefficient * interval$worst_cross_cov[1])
+  coverage <- 2 * pnorm(interval$half_width / witness_sd) - 1
+  stopifnot(interval$benchmark_weight == coefficient,
+            identical(interval$local_target, c(1, 0)),
+            abs(interval$center / fit$mean[1] - 1) < 1e-14,
+            abs(interval$sd / expected - 1) < 1e-14,
+            abs(coverage - .95) < 1e-14,
+            2 * pnorm(interval$half_width / independent_sd) - 1 >= .95)
+
+  interval <- robust_interval(fit, 0, c(3, 1), 1e-18, c(1, 1 / 3), .95)
+  # The binary64 reciprocal of 3 leaves the exact contrast (2^-54, 0).
+  noise <- (1 / 3) * 1e-18
+  expected <- sqrt(2^-109 + noise^2 + .95 * noise * 2^-54)
+  stopifnot(interval$benchmark_weight == 1 / 3,
+            abs(interval$center / (2^-54 * fit$mean[1]) - 1) < 1e-14,
+            abs(interval$sd / expected - 1) < 1e-14)
+})
+
+check("a precise independent benchmark retains its scalar conditional center", function() {
+  fit <- fit_local(2, 0, matrix(1), matrix(1))
+  result <- update_benchmark(fit, .1, 1, 1e-18, 0, target = 1)
+  stopifnot(result$mean == .1, abs(result$target_variance / 1e-36 - 1) < 1e-14)
+})
+
+check("restricted interval bounds retain a width smaller than a center ulp", function() {
+  fit <- fit_local(0, 0, matrix(1), matrix(1))
+  for (benchmark in c(-.1, .1)) {
+    interval <- robust_interval(fit, benchmark, 1, 1e-18, 1, .95)
+    spacing <- 2^-56
+    stopifnot(interval$center == benchmark, 0 < interval$half_width, interval$half_width < spacing,
+              interval$lower == benchmark - spacing, interval$upper == benchmark + spacing)
+    coverage <- pnorm((interval$upper - interval$center) / interval$sd) -
+      pnorm((interval$lower - interval$center) / interval$sd)
+    stopifnot(coverage >= .95)
+  }
+  ordinary <- robust_interval(fit, 0, 1, 1, 1, .95)
+  stopifnot(ordinary$lower == -ordinary$half_width, ordinary$upper == ordinary$half_width)
 })
 
 if (length(failures)) {

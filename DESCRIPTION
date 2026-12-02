@@ -12,4 +12,4 @@ Description: Audits a single noisy linear benchmark in a Gaussian area-level
 License: MIT + file LICENCE
 Encoding: UTF-8
 Depends: R (>= 4.5.2)
-Imports: stats
+Imports: stats, utils
