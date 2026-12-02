@@ -4,8 +4,8 @@ Independent draws per selected scenario, reused across methods: 50000
 Monte Carlo scenario/method comparisons: 180
 Maximum absolute analytic-versus-simulated coverage gap: 0.00222
 Maximum pointwise binary Monte Carlo standard error: 0.00165519
-Maximum block Gaussian mean/covariance scaled discrepancy: 9.55099e-14
-Maximum returned witness fractional gain discrepancy: 5.82867e-16
+Maximum block Gaussian mean/covariance scaled discrepancy: 1.01322e-13
+Maximum returned witness fractional gain discrepancy: 6.10623e-16
 Maximum normalized trust-region root residual: 3.33067e-16
 Minimum analytic robust coverage across finite scenario sweep: 0.95000000
 Minimum across random feasible covariance directions: 0.95000000

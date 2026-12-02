@@ -20,6 +20,7 @@ Usage
 Python 3.9 compatible. Requires matplotlib only.
 """
 import textwrap
+from pathlib import Path
 
 import matplotlib
 
@@ -39,8 +40,25 @@ COLORS = {
     "neutral": "#b3b3b3",   # context series
 }
 
-_SANS = ["DejaVu Sans"]
-_SERIF = ["DejaVu Serif"]
+# Register the installed regular, bold, and italic font files explicitly so
+# matplotlib resolves the intended faces. The render uses Arial and Georgia
+# where installed, Liberation on many Linux systems, or bundled DejaVu.
+_FONT_DIRS = (
+    "/System/Library/Fonts/Supplemental", "/Library/Fonts", "C:/Windows/Fonts",
+    "/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/liberation2",
+    "/usr/share/fonts/truetype/msttcorefonts",
+)
+_FONT_FILES = (
+    "Arial.ttf", "Arial Bold.ttf", "Arial Italic.ttf", "Georgia.ttf", "Georgia Italic.ttf",
+    "arial.ttf", "arialbd.ttf", "ariali.ttf", "georgia.ttf", "georgiai.ttf",
+    "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf",
+    "LiberationSerif-Regular.ttf", "LiberationSerif-Italic.ttf",
+)
+for directory in _FONT_DIRS:
+    for name in _FONT_FILES:
+        path = Path(directory) / name
+        if path.is_file():
+            font_manager.fontManager.addfont(path)
 
 
 def _first_available(names):
@@ -51,8 +69,8 @@ def _first_available(names):
     return names[-1]
 
 
-SANS = _first_available(_SANS)
-SERIF = _first_available(_SERIF)
+SANS = _first_available(["Arial", "Liberation Sans", "DejaVu Sans"])
+SERIF = _first_available(["Georgia", "Liberation Serif", "DejaVu Serif"])
 
 
 def new_figure(title, subtitle, width_px=1600, height_px=1200, dpi=200,
@@ -113,7 +131,7 @@ def finish(fig, note, source, credit, path):
         fig.text(L["left"], y, "Note: " + note, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
         y -= 0.026
     fig.text(L["left"], y, "Source: " + source, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
-    fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, fontweight="bold", color=COLORS["ink"], family=SANS, va="top")
+    fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, color=COLORS["dek"], family=SANS, va="top")
     fig.add_artist(plt.Line2D([L["left"], L["right"]], [0.022, 0.022], color=COLORS["ink"], lw=0.8 * u))
     fig.savefig(path, dpi=fig.dpi, facecolor="white")
     plt.close(fig)

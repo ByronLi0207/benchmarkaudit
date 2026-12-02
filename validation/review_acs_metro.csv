@@ -1,0 +1,3 @@
+"target","total_counties","shared_counties","replicate_count","design_overlap","effective_overlap","benchmark_design_se_people","benchmark_effective_se_people","known_covariance_gain","gain_floor_at_measured_overlap","reference_mean_gap_people","reference_covariance_gap_people_squared"
+"delaware_total",3,1,80,0.359093927243192,0.014615069526746,9681.34835392261,237871.83461956,0.000377516654158516,0.000280891749028331,0,5.06261699229071e-08
+"new_castle_county",3,1,80,0.359093927243192,0.014615069526746,9681.34835392261,237871.83461956,3.72570645301189e-05,3.39834714968174e-05,0,5.06261699229071e-08

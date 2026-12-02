@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a full-affine minimax interval to the public R API and check its error variance against the oracle gain floor.
+- Preserve exact and very small Schur complements and stabilize interval calculations under changes in benchmark units.
+- Analyze a published metro benchmark that crosses the Delaware state boundary and evaluate coverage with split working covariances.
+- Check published files against both their paired tables and a clean rebuild, and label chart series directly.
 - Stabilize gain and posterior covariance calculations at the overlap boundary and validate names on regional inputs.
 - Support package checks and installation from source trees without Git metadata.
 - Compare restricted intervals with benchmark-only and unrestricted affine intervals, check sensitivity to errors in the local covariance, and validate an ACS benchmark with one county withheld.

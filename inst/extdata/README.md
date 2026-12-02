@@ -1,6 +1,6 @@
 # Public survey inputs
 
-These two compact snapshots contain published aggregate estimates. The reproducibility commands use the snapshots offline. The original archives are available from the statistical agencies. [Retrieval and checksums](../../data-raw/README.md)
+These compact snapshots contain published aggregate estimates. The reproducibility commands use the snapshots offline. The original archives are available from the statistical agencies. [Retrieval and checksums](../../data-raw/README.md)
 
 ## American Community Survey variance replicates
 
@@ -13,6 +13,8 @@ Each `geoid` and `measure` pair identifies one row. `poverty_universe` is B17001
 To compute the joint design covariance, center each area's replicates on its own published point estimate and take the cross-product of the centered replicate matrix with factor `4/80`. The method preserves the alignment of the state, county, numerator and denominator replicates. The Census Bureau uses `1.645 * SE` for the corresponding count margins. Both B17001 count measures add exactly at the released point values and across the matched replicates. This makes the published state count an exact duplicate of its county sum for this partition. [Technical documentation, formulas 1–2](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=4)
 
 For a derived poverty-rate check, recompute the ratio separately within each geography and replicate, using that replicate's numerator and denominator. Summing both county count measures and dividing recovers the state rate exactly in every replicate. A linear audit with weights frozen at the published point-estimate shares is a fixed-reference approximation. Its scope concerns those weights because the true population shares are unknown. The raw table contains counts. Rate margins can be computed from these derived replicates. [Technical documentation, derived percentages](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=7)
+
+`acs_metro_b17001.csv` uses the same measures and columns from the metropolitan area and county tables in the same release, accessed December 2, 2026. It covers CBSA 37980 (Philadelphia-Camden-Wilmington) and the union of the three Delaware counties and the eleven metro counties. `in_metro` marks the metro total and component counties from the July 2023 delineation used by the 2024 release. New Castle County is the sole common county. The metro count is recovered exactly from its own components under the release geography, and its outside-county components are used only to check that relationship. The analysis uses the metro count as published, jointly with all three Delaware counties. [2024 geography vintage](https://www.census.gov/programs-surveys/acs/geography-acs/geography-boundaries-by-year/2024.html) · [July 2023 county delineation workbook](https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx)
 
 ## Canadian Community Health Survey margins
 

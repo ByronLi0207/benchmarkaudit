@@ -1,14 +1,17 @@
 [hidden] { display: none !important; }
+.byline { margin-bottom: 16px; }
+.lede { margin-bottom: 9px; }
+#explorer { margin-top: 18px; }
 .figure-title { color: #2a2a2a; font-size: 19px; font-weight: 650; line-height: 1.35; margin-bottom: 3px; }
-.figure-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
-.controls { column-gap: 20px; }
+.figure-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+.controls { column-gap: 18px; margin-bottom: 5px; }
 .controls select { max-width: 100%; }
-.radius-control { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; width: 100%; }
-.radius-control input[type=range] { width: 265px; }
+.radius-control { display: flex; gap: 8px; align-items: center; width: 100%; }
+.radius-control input[type=range] { flex: 1 1 0; min-width: 0; max-width: 340px; margin: 0; }
 .radius-control output { font-weight: 600; }
-#radius-note { font-size: 14px; color: var(--muted); }
 #chart { display: block; width: 100%; height: auto; }
 #chart .point-label { font-weight: 650; fill: #006699; }
+#chart .series-label { font-size: 12px; }
 .equation { overflow-x: auto; margin: 0 0 16px; padding: 5px 0; }
 .equation math { font-size: 18px; }
 .radicand { border-top: 1px solid currentColor; padding-top: 1px; }
@@ -22,11 +25,12 @@ abbr[title] { text-decoration: underline dotted; }
 .source-values dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 @media (max-width: 600px) {
+  main { padding-top: 18px; }
   .topbar div { flex-wrap: wrap; gap: 4px 16px; }
   .topbar .name { width: 100%; }
-  .controls { align-items: flex-start; }
+  .controls { column-gap: 12px; }
   .controls label { max-width: 100%; }
-  .radius-control input[type=range] { width: min(165px, 100%); }
+  #chart .series-label { font-size: 11px; }
   .source-values { grid-template-columns: minmax(0, max-content) max-content; gap: 3px 10px; }
 }
 .metric-options { display: flex; flex-wrap: wrap; gap: 4px 10px; }

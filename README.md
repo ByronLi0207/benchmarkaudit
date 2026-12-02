@@ -24,6 +24,7 @@ The package uses base R. The installer stages standard package metadata using th
 
    ~~~r
    source("R/benchmarkaudit.R")
+   source("R/full_affine.R")
    source("analysis/designs.R")
 
    example <- read_cchs()
@@ -32,12 +33,18 @@ The package uses base R. The installer stages standard package metadata using th
 
    audit <- benchmark_audit(fit, example$w, example$s, target, radius = 0.95)
    interval <- robust_interval(fit, example$z, example$w, example$s, target, radius = 0.95)
+   affine <- full_affine_interval(fit, example$z, example$w, example$s, target, radius = 0.95)
 
    audit[c("independent_gain", "guaranteed_gain", "zero_gain_radius")]
    interval[c("lower", "upper", "benchmark_weight")]
+   affine[c("lower", "upper", "benchmark_weight")]
    ~~~
 
-The input and returned count scales are thousands of people. For other inputs, use `fit_local(y, prior_mean, prior_cov, design_cov)` with symmetric positive-definite covariance matrices in consistent units. Supply the aggregate weights, its sampling standard error, and any nonzero linear target. If the cross-covariance is known, use `update_benchmark()` to obtain the joint posterior. [Function reference](man/benchmarkaudit.Rd)
+The input and returned count scales are thousands of people. For other inputs, use `fit_local(y, prior_mean, prior_cov, design_cov)` with symmetric positive-definite covariance matrices in consistent units. Supply the aggregate weights, its sampling standard error, and any nonzero linear target. If the cross-covariance is known, use `update_benchmark()` to obtain the joint posterior. `full_affine_interval()` lets each area coefficient vary and returns the coefficients and a least favorable covariance. [Function reference](man/benchmarkaudit.Rd) · [Full-affine reference](man/full_affine_interval.Rd)
+
+### Choosing the overlap budget
+
+With aligned survey replicates, estimate the joint design covariance and compute the multiple correlation of the benchmark error with the regional errors. Use that estimate as a reference point and compare the interval across a range of budgets, including the physical maximum $r=1$. Sampling uncertainty in the covariance or a latent outside count can change the effective overlap. If an independently modeled residual contributes to the effective benchmark variance, the ratio of the raw sampling SE to the effective SE bounds the effective overlap under that model. The metro example compares these budgets. With marginal standard errors alone, the full range $0\le r\le1$ is feasible without further design assumptions. Any tighter bound needs separate evidence. The coverage calculation conditions on the stated prior, regional design covariance, and benchmark error scale as well as the budget.
 
 ## Method
 
@@ -81,6 +88,8 @@ The ACS Delaware count and **all 80** matched state replicates equal the county 
 
 A partial-partition experiment removes Kent County, selected by the smallest published denominator. The state count then adds information relative to the available county inputs, with design overlap **0.912**. The known-covariance update reduces Kent's prior-predictive posterior variance by **98.23%** relative to using the other counties alone. State minus retained counts algebraically recovers the withheld direct count. For the retained counties' combined target, the variance reduction is only **0.022%**. The output records the independently checked full-conditioning results. [Partial-partition check](validation/review_acs_partial.csv)
 
+The separately published Philadelphia metro poverty count provides a nonnested benchmark for all three Delaware counties. The metro shares New Castle County with Delaware and also includes counties outside the state. Across **80** matched replicates, the design overlap is **0.359**. After integrating the outside count under the stated prior, the effective overlap is **0.0146** and the known-covariance gain for Delaware's total is **0.038%**. The small gain reflects uncertainty in the outside count. Splitting odd and even replicate columns to fit and evaluate separate working covariances gives analytic coverage of **94.90–95.09%** for the measured-radius Delaware-total interval. These are prior-predictive model checks with companion Monte Carlo draws, using a single survey release. The fitted overlap is a sensitivity anchor. [Metro design and gains](validation/review_acs_metro.csv) · [Split-replicate checks](validation/review_acs_metro_calibration.csv)
+
 ### Estimator comparisons and covariance misspecification
 
 The full-affine comparison can also change the regional coefficients. In the default aggregate scenario it reduces the budget-only interval width from **111,107** to **110,708 people**. With common area-error correlation **0.20**, half the default prior SD, and the default overlap budget, the benchmark-only Bayesian interval saves **31.27%** of regional-model width. The one-coefficient interval saves **24.66%**. The comparison evaluates all methods on matched draws and checks the affine optimizer against a feasible covariance lower bound. [Method comparisons](validation/review_comparisons.csv) · [Optimizer certificates](validation/review_affine_certificates.csv)
@@ -91,7 +100,7 @@ With the default aggregate prior and true area-error correlation **0.20**, evalu
 
 The unit tests cover independent block conditioning, the trust-region solution against a two-dimensional search, invalid covariance inputs, exact repeats, near-repeats, and noiseless observations. The study checks the analytic coverage formula against matched simulations and verifies that the reported witness attains the variance floor. A fixed-truth stress case with a large shift in one area gives that area's budget-only interval **81.56%** analytic coverage. The prior-predictive guarantee averages over latent targets and can differ from this fixed-truth coverage. [Numerical checks](validation/checks.txt) · [Fixed-truth results](validation/conditional_stress.csv) · [Explorer parity checks](validation/demo_checks.txt)
 
-Run `make check` for standard R package checks, `make archive-check` for the archive install and check regression, and `make browser-check` for the rendered chart at both viewport sizes. The [companion figure](validation/cover.png) compares the claimed variance reduction and the known-covariance floor at the default budget.
+Run `make check` for standard R package checks, `make archive-check` for the archive install and check regression, and `make browser-check` for the rendered chart at both viewport sizes. `make verify-demo` checks the published tables and explorer without updating them. `make release-check` rebuilds the tables, explorer data and figures in an isolated directory and compares them byte for byte to the published files. The reference figures use Arial and Georgia. Systems without these faces can render with the fallbacks recorded in the plotting code. For exact image comparisons, use the reference fonts and the locked plotting environment. The [companion figure](validation/cover.png) compares the claimed variance reduction and the known-covariance floor at the default budget.
 
 ## Limitations
 

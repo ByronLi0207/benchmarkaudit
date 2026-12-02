@@ -112,13 +112,13 @@ def variance_cover(frontier, area_count):
         title_chars=44,
         subtitle_chars=82,
         title_size=17.5,
-        axis_bottom=0.205,
+        axis_bottom=0.24,
     )
-    style_axes(ax)
+    style_axes(ax, grid_axis=None)
     x_upper = math.ceil(independent * 10) / 10 + 0.10
-    positions = [1, 0]
+    positions = [0.88, 0.12]
     bars = ax.barh(
-        positions, [independent, floor], height=0.39,
+        positions, [independent, floor], height=0.62,
         color=[COLORS["neutral"], COLORS["main"]],
     )
     ax.bar_label(
@@ -127,12 +127,9 @@ def variance_cover(frontier, area_count):
     )
     ax.set_yticks(positions, ["Independence claim", "Minimum over budget"])
     ax.tick_params(axis="y", labelsize=12.5, pad=12, labelcolor=COLORS["ink"])
-    ax.set_xticks([k / 10 for k in range(round(x_upper * 10))])
-    ax.xaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
+    ax.set_xticks([])
     ax.set_xlim(0, x_upper)
-    ax.set_ylim(-0.62, 1.62)
-    ax.set_xlabel("Posterior variance saved", color=COLORS["dek"], family=SANS,
-                  fontsize=11.5, labelpad=9)
+    ax.set_ylim(-0.43, 1.43)
     finish(
         fig,
         note="The minimum compares joint updates using the correct covariance throughout the budget.",

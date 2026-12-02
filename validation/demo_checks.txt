@@ -3,4 +3,5 @@ Static explorer parity checks passed.
 180 simulation rows matched coverage, Monte Carlo errors, seed and replications.
 Published CCHS margins and ACS replicate-overlap values matched their validation tables.
 Full-affine widths, covariance misspecification and ACS partial-partition summaries matched their validation tables.
+Nonnested metro benchmark overlap, gain and split-covariance coverage matched their validation tables.
 The page selects precomputed model output. It does not fit a separate estimator in the browser.

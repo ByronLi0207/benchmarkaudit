@@ -75,8 +75,47 @@ async function run() {
       return result.result.value;
     };
     await poll(() => evaluate(() => !!document.querySelector("#chart .point-label")));
+    const intervalScope = await evaluate(() => document.getElementById("robust-readout").textContent);
+    assert.doesNotMatch(intervalScope, /radius alone/i);
+    assert.match(intervalScope, /prior, working design covariance, and benchmark standard error fixed/);
+    assert.match(intervalScope, /95%.*permitted cross-covariances/);
+    assert.match(intervalScope, /plug-in/);
+    const metroSummary = await evaluate(() => document.getElementById("metro-overlap-review").innerText);
+    assert.match(metroSummary, /New Castle County.*0\.359.*0\.0146.*0\.038%.*94\.90%/);
+    assert.match(metroSummary, /measured-radius interval for Delaware’s total.*prior-predictive coverage/);
     for (const width of [1280, 390]) {
       await command("Emulation.setDeviceMetricsOverride", {width, height: 1000, mobile: false, deviceScaleFactor: 1});
+      const layout = await evaluate(async () => {
+        document.getElementById("advanced-controls").open = false;
+        document.getElementById("show-coverage").click();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const chart = document.getElementById("chart");
+        const slider = document.getElementById("radius").getBoundingClientRect();
+        const advanced = document.querySelector("#advanced-controls summary").getBoundingClientRect();
+        const target = document.getElementById("target").getBoundingClientRect();
+        const labels = [...chart.querySelectorAll(".series-label")].map((label) => {
+          const {x, y, width, height} = label.getBBox();
+          return {x, y, right: x + width, bottom: y + height};
+        }).sort((a, b) => a.y - b.y);
+        const view = chart.viewBox.baseVal;
+        return {
+          gap: chart.getBoundingClientRect().top - slider.bottom,
+          advancedAboveSlider: advanced.bottom <= slider.top,
+          settingsTogether: advanced.bottom > target.top && target.bottom > advanced.top,
+          labels,
+          view: {width: view.width, height: view.height}
+        };
+      });
+      assert.ok(layout.advancedAboveSlider && layout.gap <= 30, width + "px: slider should follow the settings and sit directly above the chart");
+      assert.ok(layout.settingsTogether, width + "px: collapsed advanced settings should sit beside the target picker");
+      assert.equal(layout.labels.length, 3, width + "px: the curves should be identified in the chart");
+      for (const [index, label] of layout.labels.entries()) {
+        assert.ok(label.x > 0 && label.right < layout.view.width &&
+          label.y > 0 && label.bottom < layout.view.height,
+          width + "px: series label clipped " + JSON.stringify({label, view: layout.view}));
+        if (index > 0) assert.ok(label.y > layout.labels[index - 1].bottom, width + "px: series labels overlap");
+      }
+      console.log(width + "px viewport: slider is " + Math.round(layout.gap) + "px above chart, with direct labels visible.");
       for (const expectedLabel of ["100.00%", "0.00%"]) {
         const label = await evaluate(async (labelText) => {
           const advanced = document.getElementById("advanced-controls");

@@ -375,6 +375,90 @@ check("older saved fits are usable by all benchmark functions", function() {
                       robust_interval(fit, z, w, s, t, .5)))
 })
 
+check("exact diagonal sampling boundaries provide noiseless observations", function() {
+  one <- fit_local(0, 0, matrix(1), matrix(625))
+  result <- update_benchmark(one, 18, 1, 7, 175)
+  stopifnot(!result$duplicate, result$overlap == 1, result$cov[1, 1] < 1e-28)
+  close_enough(result$mean, 25)
+
+  zeros <- numeric(7)
+  seven <- fit_local(zeros, zeros, diag(7), 847 * diag(7))
+  loading <- rep(1 - 11 / 847, 7)
+  result <- update_benchmark(seven, 1, rep(1, 7), 1, rep(11, 7))
+  stopifnot(!result$duplicate, result$overlap == 1,
+            abs(dot(loading, result$cov %*% loading)) < 1e-14)
+  close_enough(dot(loading, result$mean), 1)
+})
+
+check("an exact correlated boundary preserves a small noiseless loading", function() {
+  design <- matrix(c(2, 2, 2, 9), 2)
+  fit <- fit_local(numeric(2), numeric(2), design, design)
+  delta <- 2^-26
+  result <- update_benchmark(fit, delta, c(delta, 1), 3, design[, 2])
+  stopifnot(!result$duplicate, result$overlap == 1, result$cov[1, 1] < 1e-28)
+  close_enough(result$mean[1], 1)
+})
+
+check("a one-ulp noiseless loading is distinct from an exact duplicate", function() {
+  fit <- fit_local(0, 0, matrix(1), matrix(1))
+  delta <- .Machine$double.eps
+  result <- update_benchmark(fit, delta, 1 + delta, 1, 1)
+  stopifnot(!result$duplicate, result$cov[1, 1] < 1e-28)
+  close_enough(result$mean, 1)
+})
+
+check("sampling noise below one ulp survives near a unit overlap", function() {
+  fit <- fit_local(numeric(2), numeric(2), diag(2), diag(2))
+  cross <- c(1 - 2^-53, 1.4e-8)
+  noise <- (1 - cross[1]) * (1 + cross[1]) - cross[2]^2
+  loading <- c(1, 0) - cross
+  exact <- 0.5 * (noise + 0.5 * loading[1]^2) / (noise + 0.5 * sum(loading^2))
+  result <- update_benchmark(fit, 0, c(1, 0), 1, cross)
+  stopifnot(!result$duplicate, abs(result$cov[2, 2] / exact - 1) < 1e-12)
+})
+
+check("near-duplication retains a sub-ulp positive sampling variance", function() {
+  fit <- fit_local(numeric(4), numeric(4), diag(4), diag(4))
+  weights <- rep(0.5, 4)
+  cross <- weights - c(2^-54, 0, 0, 0)
+  expected <- 2^-54 - 2^-109
+  result <- update_benchmark(fit, 0, weights, 1, cross)
+  stopifnot(!result$duplicate, abs(result$innovation_variance / expected - 1) < 1e-14)
+})
+
+check("budget intervals are invariant to benchmark units across exponent scales", function() {
+  fit <- fit_local(1, 0, matrix(1), matrix(1))
+  for (radius in c(0, 0.2)) {
+    baseline <- robust_interval(fit, 3, 3, 1, 1, radius)
+    for (multiplier in 2^c(-515, 511)) {
+      interval <- robust_interval(fit, 3 * multiplier, 3 * multiplier, multiplier, 1, radius)
+      close_enough(c(interval$center, interval$sd, interval$benchmark_weight * multiplier),
+                   c(baseline$center, baseline$sd, baseline$benchmark_weight))
+    }
+  }
+  interval <- robust_interval(fit, 1e155, 1e155, 1e154, 1, 0)
+  close_enough(interval$sd, 1 / sqrt(102))
+})
+
+check("known covariance and its exact duplicate convention survive benchmark unit changes", function() {
+  fit <- fit_local(1, 0, matrix(1), matrix(1))
+  baseline <- update_benchmark(fit, 3, 3, 1, 0.25)
+  for (multiplier in 2^c(-600, 600)) {
+    result <- update_benchmark(fit, 3 * multiplier, 3 * multiplier, multiplier, 0.25 * multiplier)
+    close_enough(c(result$mean, result$cov, result$overlap, result$innovation / multiplier),
+                 c(baseline$mean, baseline$cov, baseline$overlap, baseline$innovation))
+    repeat_update <- update_benchmark(fit, multiplier, multiplier, multiplier, multiplier)
+    stopifnot(repeat_update$duplicate)
+  }
+})
+
+check("tiny positive Gaussian coverage levels have a positive half-width", function() {
+  fit <- fit_local(0, 0, matrix(1), matrix(1))
+  interval <- robust_interval(fit, 0, 0, 1, 1, 0, level = 1e-17)
+  expected <- sqrt(pi / 2) * 1e-17 / sqrt(2)
+  stopifnot(interval$half_width > 0, abs(interval$half_width / expected - 1) < 1e-14)
+})
+
 if (length(failures)) {
   stop(length(failures), " failed check(s): ", paste(failures, collapse = "; "), call. = FALSE)
 }

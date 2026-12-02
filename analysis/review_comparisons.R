@@ -1,17 +1,17 @@
 # Independent validation models for the review comparisons.
 
 check_full_affine <- function() {
-  scalar <- list(D = matrix(1), prior_cov = matrix(2), w = 1, s = 1)
+  scalar <- fit_local(0, 0, matrix(2), matrix(1))
   for (radius in c(0, .4, 1)) {
-    fit <- full_affine_fit(scalar, 1, radius)
+    fit <- full_affine_interval(scalar, 0, 1, 1, 1, radius)
     expected <- 1 / (.5 + 2 / (1 + radius))
-    stopifnot(abs(fit$variance - expected) < 1e-10, fit$dual_gap < 1e-10)
+    stopifnot(abs(fit$variance - expected) < 1e-10)
   }
 
   # The benchmark-only subgradient criterion must include benchmark-only optima.
-  precise <- list(D = diag(c(2, 3)), prior_cov = diag(c(1, 4)), w = c(1, 1), s = .5)
-  benchmark <- full_affine_fit(precise, c(1, 1), .9)
-  stopifnot(benchmark$perspective == 1, all(benchmark$a == 0),
+  precise <- fit_local(c(0, 0), c(0, 0), diag(c(1, 4)), diag(c(2, 3)))
+  benchmark <- full_affine_interval(precise, 0, c(1, 1), .5, c(1, 1), .9)
+  stopifnot(benchmark$perspective == 1, all(benchmark$area_weights == 0),
             abs(benchmark$variance - 1 / (1 / 5 + 1 / .25)) < 1e-10)
 
   # Compare a two-area optimum with an independent, explicit block reference
@@ -20,11 +20,13 @@ check_full_affine <- function() {
             w = c(.8, .35), s = .8)
   target <- c(1, 0)
   radius <- .35
-  fit <- full_affine_fit(d, target, radius)
+  local <- fit_local(c(0, 0), c(0, 0), d$prior_cov, d$D)
+  fit <- full_affine_interval(local, 0, d$w, d$s, target, radius)
   f <- function(v) review_worst_variance(d, target, v[1:2], v[3], radius)
   optimizer <- optim(c(0, 0, 0), f, method = "BFGS", control = list(reltol = 1e-12))
+  reference <- review_posterior_reference(d, target, fit$worst_cross_cov)
   stopifnot(optimizer$convergence == 0, abs(fit$variance - optimizer$value) < 1e-8,
-            fit$dual_gap < 1e-9)
+            abs(fit$variance - reference$variance) < 1e-9)
   invisible(TRUE)
 }
 
@@ -57,72 +59,19 @@ review_posterior_reference <- function(data, target, cross) {
   list(a = coef[seq_len(n)], b = coef[n + 1L], variance = error_variance)
 }
 
-full_affine_fit <- function(data, target, radius) {
-  n <- length(target)
-  stopifnot(length(data$w) == n, is.finite(radius), radius >= 0, radius <= 1)
-  if (radius == 0) {
-    comparison <- review_posterior_reference(data, target, numeric(n))
-    return(c(comparison, list(dual_gap = 0, perspective = NA_real_,
-                              least_favorable_cross_cov = numeric(n))))
-  }
-
-  # Write the support penalty as a closed perspective of two quadratic forms.
-  D_factor <- chol(data$D)
-  D_precision <- chol2inv(D_factor)
-  T_precision <- chol2inv(chol(data$prior_cov))
-  spectrum <- function(p) {
-    a_denominator <- radius + (1 - radius) * (1 - p)
-    b_denominator <- radius + (1 - radius) * p
-    a_precision <- (1 - p) / a_denominator
-    V <- chol2inv(chol(T_precision + a_precision * D_precision))
-    Vw <- drop(V %*% data$w)
-    scaled_b <- sum(target * Vw) /
-      (data$s^2 * b_denominator + p * sum(data$w * Vw))
-    benchmark_weight <- p * scaled_b
-    projection <- drop(V %*% (target - benchmark_weight * data$w)) / a_denominator
-    a <- (1 - p) * drop(D_precision %*% projection)
-    q_scaled <- sqrt(sum(forwardsolve(t(D_factor), projection)^2))
-    derivative <- radius * (q_scaled^2 - (data$s * scaled_b)^2)
-    list(a = a, b = benchmark_weight, derivative = derivative)
-  }
-  left <- spectrum(0)
-  right <- spectrum(1)
-  if (left$derivative >= 0) {
-    p <- 0
-    fit <- left
-    # Select an admissible covariance that sets the benchmark derivative to zero.
-    Da <- drop(data$D %*% fit$a)
-    projection <- sum(data$w * (data$prior_cov %*% (target - fit$a)))
-    cross <- Da * projection / sum(fit$a * Da)
-  } else if (right$derivative <= 0) {
-    p <- 1
-    fit <- right
-    cross <- drop(data$prior_cov %*% (target - fit$b * data$w)) / fit$b
-  } else {
-    p <- stats::uniroot(function(p) spectrum(p)$derivative, c(0, 1),
-                        f.lower = left$derivative, f.upper = right$derivative,
-                        tol = 1e-13)$root
-    fit <- spectrum(p)
-    Da <- drop(data$D %*% fit$a)
-    cross <- sign(fit$b) * radius * data$s * Da / sqrt(sum(fit$a * Da))
-  }
-
-  overlap <- sqrt(sum(forwardsolve(t(D_factor), cross / data$s)^2))
-  stopifnot(overlap <= radius + 5e-11)
-  # At extreme correlations, roundoff may put a boundary witness just outside.
-  if (overlap > radius) cross <- cross * radius / overlap
-  upper <- review_worst_variance(data, target, fit$a, fit$b, radius)
-  lower <- review_posterior_reference(data, target, cross)$variance
-  gap <- abs(upper - lower)
-  stopifnot(gap <= 5e-10 * max(upper, lower))
-  list(a = fit$a, b = fit$b, variance = upper, dual_gap = gap, perspective = p,
-       least_favorable_cross_cov = cross)
-}
-
 review_method_set <- function(data, target, radius, cross) {
   fit <- local_fit(data)
   one <- robust_interval(fit, data$z, data$w, data$s, target, radius, nominal)
-  full <- full_affine_fit(data, target, radius)
+  full <- full_affine_interval(fit, data$z, data$w, data$s, target, radius, nominal)
+  overlap <- norm2(forwardsolve(t(chol(data$D)), full$worst_cross_cov / data$s))
+  lower <- review_posterior_reference(data, target, full$worst_cross_cov)$variance
+  upper <- review_worst_variance(data, target, full$area_weights, full$benchmark_weight, radius)
+  sharp <- benchmark_audit(fit, data$w, data$s, target, radius)
+  risk_scale <- max(upper, lower)
+  dual_gap <- abs(upper - lower)
+  sion_gap <- abs(upper - sharp$local_variance * (1 - sharp$guaranteed_gain))
+  stopifnot(overlap <= radius + 5e-11, abs(full$variance - upper) <= 5e-10 * risk_scale,
+            dual_gap <= 5e-10 * risk_scale, sion_gap <= 5e-10 * risk_scale)
   independent <- review_posterior_reference(data, target, numeric(length(target)))
   oracle <- review_posterior_reference(data, target, cross)
   Vw <- drop(data$prior_cov %*% data$w)
@@ -145,12 +94,12 @@ review_method_set <- function(data, target, radius, cross) {
     oracle = interval_spec(oracle$a, oracle$b, oracle$variance),
     restricted = interval_spec(drop(crossprod(fit$gain, target - one$benchmark_weight * data$w)),
                                one$benchmark_weight, one$sd^2),
-    full_affine = interval_spec(full$a, full$b, full$variance)
+    full_affine = interval_spec(full$area_weights, full$benchmark_weight, full$variance)
   ))
   stopifnot(methods$full_affine$half_width <=
               min(methods$regional$half_width, methods$benchmark_only$half_width,
                   methods$restricted$half_width) * (1 + 1e-10))
-  list(methods = methods, gap = full$dual_gap, perspective = full$perspective)
+  list(methods = methods, gap = dual_gap, sion_gap = sion_gap, perspective = full$perspective)
 }
 
 review_coverage_rows <- function(methods, truth, target, radius, direction, draws, seed,
@@ -217,7 +166,8 @@ run_review_comparisons <- function(cchs, seed, repetitions) {
       certificates[[key]] <- data.frame(
         scenario = id, target = target_id,
         perspective_parameter = comparison$perspective,
-        certified_gap_people_squared = comparison$gap * truth$unit_multiplier^2
+        certified_gap_people_squared = comparison$gap * truth$unit_multiplier^2,
+        sion_gap_people_squared = comparison$sion_gap * truth$unit_multiplier^2
       )
     }
   }
@@ -281,6 +231,8 @@ run_review_comparisons <- function(cchs, seed, repetitions) {
             mismatched$analytic_coverage),
     sprintf("Maximum affine upper/lower certificate gap in people squared: %.8g.",
             max(certificates$certified_gap_people_squared)),
+    sprintf("Maximum affine variance versus sharp-gain minimax identity gap in people squared: %.8g.",
+            max(certificates$sion_gap_people_squared)),
     sprintf("Maximum analytic-versus-simulated coverage difference: %.8g.", max(errors)),
     "Worst-case prior-predictive coverage of all four matched full-affine intervals equals nominal."
   )

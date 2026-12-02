@@ -104,13 +104,28 @@ const withheld = readGeneratedTable("validation/review_acs_partial.csv").find(ro
 assert.equal(data.review.partialPartition.county, withheld.withheld_county);
 compare(data.review.partialPartition.overlap, withheld.design_overlap, "ACS partial-partition overlap");
 compare(data.review.partialPartition.varianceGain, withheld.known_covariance_gain, "ACS partial-partition gain");
+const metro = readGeneratedTable("validation/review_acs_metro.csv").find(row => row.target === "delaware_total");
+compare(data.review.metro.designOverlap, metro.design_overlap, "Metro design overlap");
+compare(data.review.metro.effectiveOverlap, metro.effective_overlap, "Metro effective overlap");
+compare(data.review.metro.gain, metro.known_covariance_gain, "Metro variance gain");
+const overlapSplits = readGeneratedTable("validation/review_acs_metro_calibration.csv")
+  .filter(row => row.evaluation !== "full_release" && row.target === "delaware_total" && row.rule === "measured");
+assert.equal(overlapSplits.length, 2, "Two reciprocal replicate splits");
+compare(data.review.metro.minimumSplitCoverage,
+  Math.min(...overlapSplits.map(row => Number(row.analytic_coverage))), "Metro split-coverage minimum");
 const message = [
   "Static explorer parity checks passed.",
   frontier.length + " target, direction, radius and interval-method rows matched the R analysis.",
   simulation.length + " simulation rows matched coverage, Monte Carlo errors, seed and replications.",
   "Published CCHS margins and ACS replicate-overlap values matched their validation tables.",
   "Full-affine widths, covariance misspecification and ACS partial-partition summaries matched their validation tables.",
+  "Nonnested metro benchmark overlap, gain and split-covariance coverage matched their validation tables.",
   "The page selects precomputed model output. It does not fit a separate estimator in the browser.",
 ].join("\n") + "\n";
-fs.writeFileSync("validation/demo_checks.txt", message);
+const reportFile = "validation/demo_checks.txt";
+if (process.argv.includes("--write-report")) {
+  fs.writeFileSync(reportFile, message);
+} else {
+  assert.equal(fs.readFileSync(reportFile, "utf8"), message, "The published verification report is stale");
+}
 process.stdout.write(message);

@@ -32,8 +32,8 @@ robust_interval(local, benchmark, weights, benchmark_se, target,
   \code{weights}.}
   \item{weights}{Finite coefficient vector mapping the true local quantities
   to the true benchmark.}
-  \item{benchmark_se}{Strictly positive marginal sampling standard error of
-  the benchmark, with a representable variance.}
+  \item{benchmark_se}{Finite, strictly positive marginal sampling standard
+  error of the benchmark.}
   \item{cross_cov}{Finite vector of sampling covariances between the local
   estimates and the benchmark. Its joint sampling covariance must be positive
   semidefinite.}
@@ -63,14 +63,14 @@ shares the observed weighted sum of local estimates deterministically.
 That update preserves the local posterior and rejects an observed benchmark
 inconsistent with the duplicate model. Other singular joint sampling
 covariances can yield an exact linear observation after removing the part of
-the benchmark error that the local errors predict. The sampling Schur
-complement is computed on the benchmark scale. Diagonal designs use
-coordinatewise variances, and a negative complement is rejected except for an
-exact weight-sum covariance identity at the canonical marginal standard error.
-For a correlated design, a negative complement within a capped componentwise
-roundoff bound from the triangular solve is treated as zero. A positive
-complement remains positive whenever the benchmark covariance inputs differ
-from the exact weight-sum identity.
+the benchmark error that the local errors predict. Near the sampling Schur
+boundary, the computation refines the covariance solve with compensated
+products and evaluates the residual-corrected variance. The benchmark is
+scaled internally to avoid squaring extreme units. An exact weight-sum
+covariance identity at the canonical marginal standard error identifies a
+duplicate. For correlated designs the solver also allows a capped roundoff
+bound for representational error in a boundary covariance. Innovation and
+innovation variance are returned in the original benchmark units.
 
 \code{benchmark_audit()} takes the smallest fractional posterior variance gain
 over the admissible sampling cross-covariances. Each posterior in this
@@ -91,6 +91,7 @@ model it covers the target with at least the stated probability, averaging
 over both latent quantities and sampling errors, for every cross-covariance
 within the budget. The guarantee concerns this model-based average.
 The benchmark weight is zero at and above the minimum cancellation radius.
+\code{full_affine_interval()} allows the area coefficients to vary as well.
 }
 \value{
 \code{fit_local()} returns an object of class \code{benchmarkaudit_local}
@@ -115,6 +116,7 @@ The solver residual reports the minimized fractional comparison residual.
 \code{benchmark_weight}, an attaining \code{worst_cross_cov},
 \code{local_variance}, \code{level} and \code{half_width}.
 }
+\seealso{\code{\link{full_affine_interval}()}}
 \examples{
 y <- c(11.3, 8.6)
 prior_cov <- matrix(c(5, 1.2, 1.2, 3), 2)

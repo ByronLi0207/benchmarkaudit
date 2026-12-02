@@ -23,7 +23,8 @@
   <main id="top">
     <h1>Benchmark overlap in small-area estimation</h1>
     <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
-    <p>Regional estimates and a published total can share sampling errors. The initial plot shows interval coverage for the provincial total at synthetic overlap <i>r</i> = <span id="intro-radius"></span>, using marginal error scales from the British Columbia community belonging release.</p>
+    <p class="lede">A survey total and its regional estimates can share sampling errors. Treating those estimates as independent can lower interval coverage.</p>
+    <p class="lede" id="intro-finding" hidden>In the British Columbia scenario at synthetic overlap <i>r</i> = <span id="intro-radius"></span>, a nominal <span id="intro-nominal"></span> interval for the provincial total has <strong id="intro-coverage"></strong> analytic coverage when it assumes independence.</p>
 
     <p id="loading" role="status">Loading the scenario data…</p>
     <noscript><p>JavaScript is needed to select the local scenario results.</p></noscript>
@@ -31,19 +32,8 @@
     <figure class="wide" id="explorer" hidden>
       <p class="figure-title" id="coverage-title"></p>
       <p class="figure-subtitle" id="direction-note"></p>
-      <div class="controls" aria-label="Chart controls">
-        <div class="radius-control">
-          <label for="radius">Overlap budget <i>r</i>
-            <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
-          </label>
-          <output id="radius-value" for="radius"></output>
-          <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span>
-        </div>
+      <div class="controls" role="group" aria-label="Chart controls">
         <label for="target">Target <select id="target"></select></label>
-        <span class="metric-options" role="group" aria-label="Chart measure">
-          <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
-          <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
-        </span>
         <details id="advanced-controls">
           <summary>Advanced</summary>
           <div class="advanced-fields">
@@ -51,13 +41,22 @@
             <label for="comparison">Compare with <select id="comparison"></select></label>
           </div>
         </details>
+        <span class="metric-options" role="group" aria-label="Chart measure">
+          <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
+          <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
+        </span>
+        <div class="radius-control">
+          <label for="radius">Overlap <i>r</i></label>
+          <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
+          <output id="radius-value" for="radius"></output>
+        </div>
       </div>
       <svg id="chart" viewBox="0 0 920 340" role="img" aria-labelledby="coverage-title chart-description">
         <desc id="chart-description"></desc>
       </svg>
       <p class="readout" id="current-result"></p>
-      <p class="readout">Relative to the regional-only posterior variance, independence claims a <strong id="claim"></strong> reduction and the minimum over the budget with known covariance is <strong id="floor"></strong>.</p>
-      <figcaption>Figure 1. <span id="figure-caption"></span> The displayed covariance directions are scenarios. <a href="data.js">Source: generated scenario data</a> using scales from the Canadian Community Health Survey.</figcaption>
+      <p class="readout" id="gain-result" hidden>Independence claims <strong id="claim"></strong> variance reduction. With known covariance, the reduction is <span id="selected-gain"></span> in the selected direction and at least <strong id="floor"></strong> over the budget.</p>
+      <figcaption>Figure 1. <span id="figure-caption"></span> <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span> <a href="data.js">Generated scenario data</a> use scales from the Canadian Community Health Survey.</figcaption>
     </figure>
 
     <section aria-labelledby="method">
@@ -148,6 +147,7 @@
         <p id="acs-note"></p>
         <p>The state’s rate is recovered in every replicate by summing the county numerators and denominators before taking their ratio. The near-duplicate rate overlap above comes from linear aggregation with shares held fixed at their published values.</p>
         <p id="partial-partition-review"></p>
+        <p id="metro-overlap-review" hidden></p>
         <p id="acs-source"></p>
       </div>
     </section>
