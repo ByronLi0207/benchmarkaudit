@@ -91,6 +91,9 @@ compare(data.cchs.roundingTolerance, margin.rounding_tolerance, "CCHS rounding t
 const acs = readGeneratedTable("validation/acs_design.csv").find(row => row.case === "acs_count");
 compare(data.acs.overlap, acs.overlap, "ACS design overlap");
 compare(data.acs.diagonalOverlap, acs.overlap_if_only_D_diagonalized, "ACS recomputed overlap");
+const countyCorrelation = data.acs.checks.find(item => item.label === "Maximum absolute county error correlation");
+assert.ok(countyCorrelation, "Identify the ACS correlation as a maximum absolute value");
+assert.equal(countyCorrelation.value, (100 * Number(acs.max_absolute_area_correlation)).toFixed(2) + "%");
 const widths = readGeneratedTable("validation/review_comparisons.csv")
   .filter(row => row.scenario === "default" && row.target === "total");
 compare(data.review.restrictedWidth, widths.find(row => row.method === "restricted").width_people, "Restricted width");
@@ -108,6 +111,9 @@ const metro = readGeneratedTable("validation/review_acs_metro.csv").find(row => 
 compare(data.review.metro.designOverlap, metro.design_overlap, "Metro design overlap");
 compare(data.review.metro.effectiveOverlap, metro.effective_overlap, "Metro effective overlap");
 compare(data.review.metro.gain, metro.known_covariance_gain, "Metro variance gain");
+const metroCountyPrior = readGeneratedTable("validation/review_acs_metro_prior.csv")
+  .find(row => row.outside_prior === "counties" && row.target === "delaware_total");
+compare(data.review.metro.countyPriorGain, metroCountyPrior.known_covariance_gain, "Metro county-prior sensitivity");
 const overlapSplits = readGeneratedTable("validation/review_acs_metro_calibration.csv")
   .filter(row => row.evaluation !== "full_release" && row.target === "delaware_total" && row.rule === "measured");
 assert.equal(overlapSplits.length, 2, "Two reciprocal replicate splits");
@@ -119,7 +125,7 @@ const message = [
   simulation.length + " simulation rows matched coverage, Monte Carlo errors, seed and replications.",
   "Published CCHS margins and ACS replicate-overlap values matched their validation tables.",
   "Full-affine widths, covariance misspecification and ACS partial-partition summaries matched their validation tables.",
-  "Nonnested metro benchmark overlap, gain and split-covariance coverage matched their validation tables.",
+  "Nonnested metro benchmark overlap, gains under both priors and split-covariance coverage matched their validation tables.",
   "The page selects precomputed model output. It does not fit a separate estimator in the browser.",
 ].join("\n") + "\n";
 const reportFile = "validation/demo_checks.txt";

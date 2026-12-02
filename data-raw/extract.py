@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 REPO = Path(__file__).resolve().parents[1]
 ACS_BASE = "https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/data/5-year"
+ACS_2019_BASE = "https://www2.census.gov/programs-surveys/acs/replicate_estimates/2019/data/5-year"
 SOURCES = {
     "acs": [
         ("B17001-040.zip", f"{ACS_BASE}/040/B17001.csv.zip",
@@ -25,6 +26,12 @@ SOURCES = {
         ("B17001-050.zip", f"{ACS_BASE}/050/B17001.csv.zip",
          "3d24fa18e9f005b3c9455d3bda4a4ab843eb8f443d423b56b00496b58ad0c605"),
     ],
+    "acs-metro-2019": [
+        ("B17001-310-2019.zip", f"{ACS_2019_BASE}/310/B17001.csv.zip",
+         "edd1494043a24b76ed9dc62311f1db8ea03fd9740d028c09420376c3e3015c07"),
+        ("B17001-050-2019.zip", f"{ACS_2019_BASE}/050/B17001.csv.zip",
+         "05bc088f51d2c31fbb0aff6fe328c08bab7a94c6de9b531ffb382918bb87de15"),
+    ],
     "cchs": [
         ("13100972-eng.zip", "https://www150.statcan.gc.ca/n1/tbl/csv/13100972-eng.zip",
          "8c95f788fc498baef19beda343fc545ded18c264487ffd17056820a7cde595a7"),
@@ -34,7 +41,7 @@ ACS_MEASURES = {"1": "poverty_universe", "2": "below_poverty"}
 ACS_SOURCE_VALUES = ("ESTIMATE", "MOE", "SE", *(f"Var_Rep{i}" for i in range(1, 81)))
 ACS_FIELDS = ("geoid", "area", "level", "measure", "estimate", "moe",
               "published_se", *(f"rep{i:02}" for i in range(1, 81)))
-# July 2023 OMB delineation for CBSA 37980, used by the 2024 ACS.
+# CBSA 37980 has the same component counties in the 2019 and 2024 ACS.
 PHILADELPHIA_COUNTIES = {
     "10003", "24015", "34005", "34007", "34015", "34033",
     "42017", "42029", "42045", "42091", "42101",
@@ -64,10 +71,10 @@ def write_csv(path, fields, rows):
         writer.writerows(rows)
 
 
-def read_acs(path, summary_level, level, fips_pattern, variant="0000"):
+def read_acs(path, summary_level, level, fips_pattern, variant="0000", member=None):
     domains = {}
     pattern = re.compile(f"{summary_level}{variant}US({fips_pattern})")
-    with ZipFile(path).open(f"{summary_level}/B17001.csv") as archive:
+    with ZipFile(path).open(member or f"{summary_level}/B17001.csv") as archive:
         # The upstream file uses a single-byte encoding for accented place names.
         for row in csv.DictReader(io.TextIOWrapper(archive, encoding="cp1252")):
             measure = ACS_MEASURES.get(row["ORDER"])
@@ -120,9 +127,10 @@ def extract_acs(sources, destination):
     print(f"Selected {domains[0]['below_poverty']['area']} ({count} counties; state FIPS {fips}).")
 
 
-def extract_acs_metro(sources, destination):
-    metros = read_acs(sources[0], "310", "metro", "37980", variant="M700")
-    counties = read_acs(sources[1], "050", "county", r"[0-9]{5}")
+def extract_acs_metro(sources, destination, legacy=False):
+    member = "B17001.csv" if legacy else None
+    metros = read_acs(sources[0], "310", "metro", "37980", "00" if legacy else "M700", member)
+    counties = read_acs(sources[1], "050", "county", r"[0-9]{5}", "00" if legacy else "0000", member)
     domains = [(True, metros.get("37980", {}))] + [
         (fips in PHILADELPHIA_COUNTIES, counties.get(fips, {}))
         for fips in sorted(DELAWARE_COUNTIES | PHILADELPHIA_COUNTIES)
@@ -172,10 +180,12 @@ def rebuild(kind, paths):
             raise ValueError(f"Checksum mismatch for {source.name}: expected {expected}, got {actual}")
 
     output_name = {"acs": "acs_b17001.csv", "acs-metro": "acs_metro_b17001.csv",
-                   "cchs": "cchs_bc.csv"}[kind]
+                   "acs-metro-2019": "acs_metro_b17001_2019.csv", "cchs": "cchs_bc.csv"}[kind]
     output = REPO / "inst" / "extdata" / output_name
-    extractor = {"acs": extract_acs, "acs-metro": extract_acs_metro, "cchs": extract_cchs}[kind]
-    extractor(paths, output)
+    if kind.startswith("acs-metro"):
+        extract_acs_metro(paths, output, legacy=(kind == "acs-metro-2019"))
+    else:
+        {"acs": extract_acs, "cchs": extract_cchs}[kind](paths, output)
     print(f"{output.relative_to(REPO)} SHA-256 {archive_hash(output)}")
 
 

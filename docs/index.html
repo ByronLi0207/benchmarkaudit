@@ -14,17 +14,16 @@
   <nav class="topbar" aria-label="Page contents">
     <div>
       <a class="name" href="#top">Benchmark Overlap Audit</a>
-      <a href="#method">Method</a>
-      <a href="#validation">Validation</a>
-      <a href="#reproduce">Reproduce</a>
-      <a href="#references">References</a>
+      <a href="#method">Benchmark model</a>
+      <a href="#validation">Coverage checks</a>
+      <a href="#install">Install in R</a>
     </div>
   </nav>
   <main id="top">
     <h1>Benchmark overlap in small-area estimation</h1>
     <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time></p>
     <p class="lede">A survey total and its regional estimates can share sampling errors. Treating those estimates as independent can lower interval coverage.</p>
-    <p class="lede" id="intro-finding" hidden>In the British Columbia scenario at synthetic overlap <i>r</i> = <span id="intro-radius"></span>, a nominal <span id="intro-nominal"></span> interval for the provincial total has <strong id="intro-coverage"></strong> analytic coverage when it assumes independence.</p>
+    <p class="lede" id="intro-finding" hidden>In the <span id="intro-direction"></span> at synthetic overlap <i>r</i> = <span id="intro-radius"></span>, the nominal <span id="intro-nominal"></span> independence interval for British Columbia’s provincial total has <strong id="intro-coverage"></strong> analytic coverage.</p>
 
     <p id="loading" role="status">Loading the scenario data…</p>
     <noscript><p>JavaScript is needed to select the local scenario results.</p></noscript>
@@ -34,13 +33,8 @@
       <p class="figure-subtitle" id="direction-note"></p>
       <div class="controls" role="group" aria-label="Chart controls">
         <label for="target">Target <select id="target"></select></label>
-        <details id="advanced-controls">
-          <summary>Advanced</summary>
-          <div class="advanced-fields">
-            <label for="direction">Direction <select id="direction" aria-describedby="direction-note"></select></label>
-            <label for="comparison">Compare with <select id="comparison"></select></label>
-          </div>
-        </details>
+        <label for="direction">Covariance direction <select id="direction" aria-describedby="direction-note"></select></label>
+        <label for="comparison" id="comparison-label">Compare with <select id="comparison"></select></label>
         <span class="metric-options" role="group" aria-label="Chart measure">
           <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
           <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
@@ -60,7 +54,7 @@
     </figure>
 
     <section aria-labelledby="method">
-      <h2 id="method">Method</h2>
+      <h2 id="method">Benchmark model</h2>
       <p>Let the regional parameters have prior <i>θ</i> ∼ N(<i>μ</i>, <i>T</i>). We observe <i>y</i> = <i>θ</i> + <i>e</i> and a scalar benchmark <i>b</i> = <i>w</i><sup>⊤</sup><i>θ</i> + <i>e</i><sub>b</sub>. The joint sampling error is centered Gaussian and independent of <i>θ</i>, with regional covariance <i>D</i>, benchmark variance <i>s</i>², and cross-covariance <i>c</i>. Assume <i>T</i> and <i>D</i> are positive definite and <i>s</i> &gt; 0. Write <i>D</i> = <i>LL</i><sup>⊤</sup> for the lower Cholesky factorization. The normalized cross-covariance <i>x</i> and the feasible overlap budget are</p>
       <div class="equation">
         <math display="block" aria-label="x equals L inverse times c divided by s, and the Euclidean norm of x is at most r, which is at most one.">
@@ -111,7 +105,7 @@
     </section>
 
     <section aria-labelledby="validation">
-      <h2 id="validation">Validation</h2>
+      <h2 id="validation">Coverage and variance checks</h2>
       <p>The reference calculation uses block Gaussian conditioning and checks the optimization against its returned covariance witness. The simulation averages over latent targets and sampling errors. Within an anchor scenario, all methods use the same draws. <span id="validation-results"></span></p>
       <div id="intervals" hidden>
         <h3>Coverage and width at the selected overlap</h3>
@@ -160,7 +154,12 @@
     </section>
 
     <section aria-labelledby="reproduce">
-      <h2 id="reproduce">Reproduce</h2>
+      <h2 id="reproduce">Install and reproduce</h2>
+      <h3 id="install">Install the R package</h3>
+      <p>Run this command from a local checkout or an extracted source archive of the repository.</p>
+      <pre><code id="install-command">make install</code></pre>
+      <p>Load the package in R with <code>library(benchmarkaudit, lib.loc = ".build/library")</code> from the repository root.</p>
+      <h3>Rebuild the figures and tables</h3>
       <p>From the repository root, run the command below with the versions recorded in <code>runtime.lock</code>. The command regenerates the results from the frozen public extracts and checks the displayed scenario values against the analysis. Open <code>docs/index.html</code> in a browser.</p>
       <pre><code>make all</code></pre>
       <p>The browser selects rows from the <a href="data.js">generated scenario data</a>. The full derivation and validation tables are in the repository under <code>paper/</code> and <code>validation/</code>.</p>

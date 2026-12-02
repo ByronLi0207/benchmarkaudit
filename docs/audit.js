@@ -76,6 +76,7 @@
       comparisonControl.value = comparisons[0] ? comparisons[0].value : "";
     }
     comparisonControl.disabled = comparisons.length === 0 || mode === "gain";
+    byId("comparison-label").hidden = comparisonControl.disabled;
   }
 
   function configureRadius() {
@@ -169,11 +170,13 @@
     chart.setAttribute("viewBox", "0 0 " + width + " " + height);
     chart.style.height = height + "px";
     const description = byId("chart-description");
+    const scenario = "At overlap " + decimal(row.r) + " in the selected covariance direction (" +
+      directions.get(row.direction).label + "), ";
     description.textContent = coverageMode
-      ? "At overlap " + decimal(row.r) + ", the independent interval covers " + pct(independentCoverage(row)) +
+      ? scenario + "the independent interval covers " + pct(independentCoverage(row)) +
         ", and the known covariance interval covers " + pct(oracleCoverage(row)) +
         ". The nominal coverage is " + pct(nominal, 0) + "."
-      : "At overlap " + decimal(row.r) + ", the independent claim is " + pct(independentGain(row)) +
+      : scenario + "the independent claim is " + pct(independentGain(row)) +
         " posterior variance saved, with a whole-budget minimum of " + pct(floorGain(row)) + ".";
     const layers = [];
     for (const tick of yTicks) {
@@ -191,7 +194,7 @@
       layers.push(makeSvg("text", {x: px(tick), y: bounds.bottom + 19, "text-anchor": "middle", "font-size": 11},
         tick === 0 || tick === 1 ? String(tick) : decimal(tick, 2)));
     }
-    const radiusCaption = coverageMode ? "Overlap r along each direction" : "Overlap budget r";
+    const radiusCaption = coverageMode ? "Sampling-error overlap r" : "Overlap budget r";
     layers.push(makeSvg("text", {x: (bounds.left + bounds.right) / 2, y: height - 6, "text-anchor": "middle",
       "font-size": 12}, radiusCaption));
 
@@ -352,6 +355,7 @@
   }
 
   function renderArticleSummary(defaultRow) {
+    fill("intro-direction", directions.get(defaultRow.direction).label.toLowerCase());
     fill("intro-radius", decimal(defaultRow.r, 2));
     fill("intro-nominal", pct(nominal, 0));
     fill("intro-coverage", pct(independentCoverage(defaultRow)));
@@ -373,10 +377,14 @@
       pct(partial.varianceGain) + " relative to using the retained counties alone.");
     const metro = review.metro;
     if (metro) {
+      const priorSensitivity = finite(metro.countyPriorGain)
+        ? " With separate prior effects for the counties outside Delaware, the gain is " + pct(metro.countyPriorGain, 3) + "."
+        : "";
       fill("metro-overlap-review", "With all Delaware counties retained, the Philadelphia metro poverty count overlaps only New Castle County. Its joint replicate design overlap is " +
         decimal(metro.designOverlap) + ", and its effective overlap after accounting for latent out-of-state counts is " +
         decimal(metro.effectiveOverlap, 4) + ". With the joint covariance supplied, adding the metro count reduces posterior variance for Delaware’s total by " +
-        pct(metro.gain, 3) + ". Across two splits of the same survey’s replicates, the measured-radius interval for Delaware’s total had minimum Gaussian prior-predictive coverage of " +
+        pct(metro.gain, 3) + "." + priorSensitivity +
+        " Across two splits of the same survey’s replicates, the measured-radius interval for Delaware’s total had minimum Gaussian prior-predictive coverage of " +
         pct(metro.minimumSplitCoverage) + ".");
       byId("metro-overlap-review").hidden = false;
     }

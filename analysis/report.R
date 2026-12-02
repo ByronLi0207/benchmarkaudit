@@ -64,7 +64,7 @@ write_report <- function(cchs, observed, sensitivity, targets, scenarios, simula
     seed = seed, replications = repetitions, targets = targets,
     directions = list(
       list(id = "cancellation", label = "Cancellation direction",
-           description = "The shortest covariance direction toward zero variance gain for this target."),
+           description = "The direction that reaches zero variance gain with the least overlap."),
       list(id = "opposite", label = "Opposite direction",
            description = "The sign-reversed cancellation direction at the same overlap."),
       list(id = "independence-worst", label = "Worst for independence",
@@ -81,7 +81,7 @@ write_report <- function(cchs, observed, sensitivity, targets, scenarios, simula
       source = list(label = "U.S. Census Bureau variance replicate tables",
                     url = "https://www.census.gov/programs-surveys/acs/data/variance-tables.html"),
       checks = list(list(label = "Matched replicates", value = as.character(empirical$replicate_count)),
-                    list(label = "Maximum county error correlation", value = pct(empirical$max_absolute_area_correlation)),
+                    list(label = "Maximum absolute county error correlation", value = pct(empirical$max_absolute_area_correlation)),
                     list(label = "Derived rate overlap (fixed weights)", value = sprintf("%.9f", rate$overlap))))
   )
   writeLines(paste0("window.benchmarkAudit = ", json_value(data), ";"), "docs/data.js", useBytes = TRUE)

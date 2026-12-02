@@ -87,7 +87,10 @@ fit_local <- function(y, prior_mean, prior_cov, design_cov) {
   design_complement <- orthogonal[design_rows, design_rows, drop = FALSE]
   cov <- tcrossprod(posterior_factor)
   gain <- posterior_factor %*% crossprod(design_projection, design_precision)
-  mean <- drop(prior_mean + gain %*% (y - prior_mean))
+  # Apply the two information weights to their own means. Subtracting the
+  # prior mean from the observations can erase the data before the update.
+  prior_gain <- posterior_factor %*% crossprod(prior_precision %*% posterior_factor, prior_precision)
+  mean <- drop(prior_gain %*% prior_mean + gain %*% y)
   names(y) <- names(prior_mean) <- names(mean) <- area_names
   if (!is.null(area_names)) {
     dimnames(prior_cov) <- dimnames(design_cov) <-
@@ -176,7 +179,8 @@ compensated_dot <- function(left, right) {
   total + correction
 }
 
-sampling_schur <- function(design_cov, design_factor, cross_cov, benchmark_se) {
+sampling_schur <- function(design_cov, design_factor, cross_cov, benchmark_se,
+                           allow_roundoff = TRUE) {
   unit <- binary_unit(benchmark_se)
   s <- benchmark_se / unit
   cross <- cross_cov / unit
@@ -212,14 +216,12 @@ sampling_schur <- function(design_cov, design_factor, cross_cov, benchmark_se) {
       accuracy <- 16 * epsilon^2 * (s^2 + sum(abs(cross * adjustment)))
       if (abs(noise) <= accuracy) noise <- 0
     }
-    if (noise < 0 && !diagonal) {
-      # A generated boundary for a correlated covariance can be represented
-      # just outside the ball. Keep the componentwise backward-error allowance.
-      inverse <- abs(forwardsolve(L, diag(length(cross))))
-      local_scale <- abs(cross) + drop(abs(L) %*% abs(whitened))
-      bound <- 8 * epsilon * norm2(inverse %*% local_scale)
-      bound <- min(bound, sqrt(epsilon) * s)
-      if (-noise <= bound * (projected + s)) noise <- 0
+    if (noise < 0 && !diagonal && allow_roundoff) {
+      # The first-order effect of rounding c and s uses the coefficients
+      # of the refined solve. Ill conditioning alone is not a license to
+      # accept a substantially negative variance.
+      bound <- 2 * epsilon * (s^2 + sum(abs(cross * adjustment)))
+      if (-noise <= bound) noise <- 0
     }
   }
   list(noise = noise, overlap = projected / s, unit = unit, adjustment = adjustment)
@@ -277,7 +279,9 @@ update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov)
   }
   standardized <- coordinates / innovation_sd
   projection <- drop(local$posterior_factor %*% standardized)
-  residual <- observed - inner(adjustment, local$y) - inner(loading, local$mean)
+  # A small innovation can be the rounding remainder of the individual
+  # products. Accumulate the complete signed expression before rounding.
+  residual <- compensated_dot(c(observed, -adjustment, -loading), c(1, local$y, local$mean))
   factor <- local$posterior_factor - tcrossprod(projection, standardized)
   cov <- tcrossprod(factor) + tcrossprod((noise_sd / innovation_sd) * projection)
   mean <- local$mean + projection * (residual / innovation_sd)
@@ -437,7 +441,7 @@ multivariate_minimum <- function(local, weights, benchmark_se, geometry,
 
 encode_cross_covariance <- function(local, weights, benchmark_se, x) {
   cross <- drop(benchmark_se * (t(local$design_factor) %*% x))
-  if (norm2(x) < 1 - 16 * .Machine$double.eps) {
+  if (norm2(x) < 1 - sqrt(.Machine$double.eps) || any(!is.finite(cross))) {
     return(cross)
   }
   unit <- binary_unit(max(abs(weights), benchmark_se))
@@ -448,14 +452,18 @@ encode_cross_covariance <- function(local, weights, benchmark_se, x) {
       norm2(cross / unit - sum_cov) <= 8 * .Machine$double.eps * norm2(sum_cov)) {
     return(unit * sum_cov)
   }
-  # A computed unit vector can encode infinitesimally outside the PSD ball.
-  # Return an inward-rounded covariance whenever this encoding is infeasible.
-  result <- sampling_schur(local$design_cov, local$design_factor, cross, benchmark_se)
-  if (result$noise < 0) {
-    cross <- cross / result$overlap *
-      (1 - 4 * .Machine$double.eps)
+  # Whitened coordinates can underestimate the rounding error when encoding
+  # a boundary point. Use the signed Schur complement and recheck the result.
+  margin <- 4 * .Machine$double.eps
+  repeat {
+    result <- sampling_schur(local$design_cov, local$design_factor, cross, benchmark_se,
+                             allow_roundoff = FALSE)
+    if (result$noise >= 0) return(cross)
+    scaled_se <- benchmark_se / result$unit
+    overshoot <- sqrt(1 - result$noise / scaled_se^2)
+    cross <- cross * ((1 - margin) / overshoot)
+    margin <- min(1, 2 * margin)
   }
-  cross
 }
 
 benchmark_audit <- function(local, weights, benchmark_se, target, radius) {
@@ -523,52 +531,79 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
   geometry <- target_geometry(local, working_weights, s, target)
   variance <- geometry$variance
   target_sd <- sqrt(variance)
-  target_unit <- geometry$target_coordinates / target_sd
   benchmark_sd <- norm2(c(s, geometry$benchmark_coordinates))
-  benchmark_unit <- geometry$benchmark_coordinates / benchmark_sd
-  noise_share <- s / benchmark_sd
-  independent_weight <- inner(target_unit, benchmark_unit)
-  posterior_loading <- function(lambda) {
-    target_unit - lambda * benchmark_unit
+  correlation <- inner(geometry$target_coordinates / target_sd,
+                       geometry$benchmark_coordinates / benchmark_sd)
+  independent_weight <- (correlation * target_sd) / benchmark_sd
+  pivot <- which.max(abs(working_weights))
+  knot <- target[pivot] / working_weights[pivot]
+  scaled_target <- target / binary_unit(max(abs(target)))
+  proportional <- is.finite(knot) && knot != 0 && all(vapply(seq_along(target), function(i) {
+    compensated_dot(c(scaled_target[i], -scaled_target[pivot]),
+                    c(working_weights[pivot], working_weights[i])) == 0
+  }, logical(1)))
+  target_loading <- function(weight) {
+    # Applying the rounded reciprocal to the weights need not multiply back
+    # exactly. Preserve zero loading at the proportional-target kink.
+    if (proportional) return((1 - weight / knot) * target)
+    target - weight * working_weights
   }
-  design_loading <- function(lambda) {
+  risk <- function(weight) {
+    posterior <- posterior_coordinates(local, target_loading(weight))
     # L' A' (t - lambda * w) = L^(-1) V (t - lambda * w).
-    drop(local$design_projection %*% posterior_loading(lambda))
+    design <- drop(local$design_projection %*% posterior)
+    noise <- abs(weight) * s
+    sd <- norm2(c(posterior, noise, sqrt(2 * radius * norm2(design)) * sqrt(noise)))
+    list(sd = sd, design = design)
   }
   weight <- 0
   if (independent_weight != 0 && radius < geometry$zero_gain_radius) {
     weight <- independent_weight
-    if (radius > 0) {
-      objective <- function(fraction) {
-        lambda <- fraction * independent_weight
-        lambda * (lambda - 2 * independent_weight) +
-          2 * abs(lambda) * noise_share * radius * norm2(design_loading(lambda))
+    if (proportional) {
+      # For q = weight / knot, risk increases above q = 1. Between zero
+      # and one it is a quadratic with a possible minimum at either endpoint.
+      relative_noise <- abs(knot) * s / target_sd
+      overlap <- min(1, radius * norm2(local$design_projection %*%
+                                       geometry$target_coordinates) / target_sd)
+      fraction <- if (relative_noise <= overlap) {
+        1
+      } else if (!is.finite(relative_noise) || relative_noise * overlap >= 1) {
+        0
+      } else {
+        denominator <- (1 - relative_noise)^2 + 2 * relative_noise * (1 - overlap)
+        (1 - relative_noise * overlap) / denominator
       }
+      weight <- knot * fraction
+    } else if (radius > 0) {
+      objective <- function(fraction) risk(fraction * independent_weight)$sd
       optimum <- stats::optimize(objective, c(0, 2), tol = 1e-12)
-      candidates <- c(0, optimum$minimum, 2)
-      best <- which.min(c(0, optimum$objective, objective(2)))
-      weight <- independent_weight * candidates[best]
+      candidates <- independent_weight * c(0, optimum$minimum, 2)
+      weight <- candidates[which.min(vapply(candidates, function(x) risk(x)$sd, numeric(1)))]
     }
   }
 
-  a <- design_loading(weight)
+  result <- risk(weight)
+  a <- result$design
   a_norm <- norm2(a)
-  noise_component <- abs(weight) * noise_share
-  sd <- target_sd * norm2(c(posterior_loading(weight), noise_component,
-                              sqrt(2 * radius * a_norm) * sqrt(noise_component)))
+  sd <- result$sd
   worst_cross_cov <- rep(0, length(target))
   if (weight != 0 && a_norm > 0) {
     x <- sign(weight) * radius * (a / a_norm)
     worst_cross_cov <- encode_cross_covariance(local, weights, benchmark_se, x)
   }
   names(worst_cross_cov) <- area_names
-  working_weight <- (weight * target_sd) / benchmark_sd
   center <- inner(target, local$mean)
-  if (working_weight != 0) {
-    center <- center + working_weight * (benchmark / unit - inner(working_weights, local$mean))
+  if (weight != 0) {
+    center <- if (proportional) {
+      fraction <- weight / knot
+      benchmark_target <- target[pivot] * ((benchmark / unit) / working_weights[pivot])
+      compensated_dot(c(1 - fraction, fraction), c(center, benchmark_target))
+    } else {
+      compensated_dot(c(target_loading(weight), weight), c(local$mean, benchmark / unit))
+    }
   }
   half_width <- central_normal_cutoff(level) * sd
   list(center = center, lower = center - half_width, upper = center + half_width,
-       sd = sd, benchmark_weight = working_weight / unit, worst_cross_cov = worst_cross_cov,
+       sd = sd, benchmark_weight = weight / unit, worst_cross_cov = worst_cross_cov,
        local_variance = variance, level = level, half_width = half_width)
 }

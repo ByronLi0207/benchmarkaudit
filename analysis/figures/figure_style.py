@@ -19,8 +19,8 @@ Usage
 
 Python 3.9 compatible. Requires matplotlib only.
 """
+import os
 import textwrap
-from pathlib import Path
 
 import matplotlib
 
@@ -40,25 +40,22 @@ COLORS = {
     "neutral": "#b3b3b3",   # context series
 }
 
-# Register the installed regular, bold, and italic font files explicitly so
-# matplotlib resolves the intended faces. The render uses Arial and Georgia
-# where installed, Liberation on many Linux systems, or bundled DejaVu.
-_FONT_DIRS = (
-    "/System/Library/Fonts/Supplemental", "/Library/Fonts", "C:/Windows/Fonts",
-    "/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/liberation2",
-    "/usr/share/fonts/truetype/msttcorefonts",
-)
-_FONT_FILES = (
-    "Arial.ttf", "Arial Bold.ttf", "Arial Italic.ttf", "Georgia.ttf", "Georgia Italic.ttf",
-    "arial.ttf", "arialbd.ttf", "ariali.ttf", "georgia.ttf", "georgiai.ttf",
-    "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf",
-    "LiberationSerif-Regular.ttf", "LiberationSerif-Italic.ttf",
-)
-for directory in _FONT_DIRS:
-    for name in _FONT_FILES:
-        path = Path(directory) / name
-        if path.is_file():
-            font_manager.fontManager.addfont(path)
+# Fonts are registered from explicit files so that bold and italic faces resolve
+# the same way on every matplotlib version. Arial and Georgia ship with macOS and
+# Windows; on other systems the metric-compatible Liberation faces or DejaVu are used.
+_FONT_DIRS = ["/System/Library/Fonts/Supplemental", "/Library/Fonts", "C:/Windows/Fonts",
+              "/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/msttcorefonts"]
+_FONT_FILES = ["Arial.ttf", "Arial Bold.ttf", "Arial Italic.ttf", "Georgia.ttf", "Georgia Italic.ttf",
+               "arial.ttf", "arialbd.ttf", "georgia.ttf", "georgiai.ttf",
+               "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSerif-Italic.ttf"]
+for _d in _FONT_DIRS:
+    for _f in _FONT_FILES:
+        _p = os.path.join(_d, _f)
+        if os.path.exists(_p):
+            try:
+                font_manager.fontManager.addfont(_p)
+            except Exception:
+                pass
 
 
 def _first_available(names):
@@ -73,8 +70,7 @@ SANS = _first_available(["Arial", "Liberation Sans", "DejaVu Sans"])
 SERIF = _first_available(["Georgia", "Liberation Serif", "DejaVu Serif"])
 
 
-def new_figure(title, subtitle, width_px=1600, height_px=1200, dpi=200,
-               title_chars=46, subtitle_chars=78, title_size=15.5, axis_bottom=0.17):
+def new_figure(title, subtitle, width_px=1600, height_px=1200, dpi=200, title_chars=46, subtitle_chars=78):
     """Create the page and return (fig, ax). Sizes scale with the width."""
     fig = plt.figure(figsize=(width_px / dpi, height_px / dpi), dpi=dpi, facecolor="white")
     u = width_px / 1600.0  # scale unit
@@ -84,7 +80,7 @@ def new_figure(title, subtitle, width_px=1600, height_px=1200, dpi=200,
     title_lines = textwrap.wrap(title, title_chars)[:3]
     sub_lines = textwrap.wrap(subtitle, subtitle_chars)[:2]
     y = 0.925
-    t_size, s_size = title_size * u, 11.0 * u
+    t_size, s_size = 15.5 * u, 11.0 * u
     line_h = lambda pt: pt * 1.28 / 72 * dpi / height_px
     for ln in title_lines:
         fig.text(left, y, ln, fontsize=t_size, fontweight="bold", color=COLORS["ink"], family=SANS, va="top", ha="left")
@@ -94,7 +90,7 @@ def new_figure(title, subtitle, width_px=1600, height_px=1200, dpi=200,
         fig.text(left, y, ln, fontsize=s_size, style="italic", color=COLORS["dek"], family=SERIF, va="top", ha="left")
         y -= line_h(s_size)
     top = y - 0.03
-    ax = fig.add_axes([left + 0.02, axis_bottom, right - left - 0.03, top - axis_bottom])
+    ax = fig.add_axes([left + 0.02, 0.17, right - left - 0.03, top - 0.17])
     fig._layout = {"left": left, "right": right, "u": u, "ax": ax, "w": width_px}
     style_axes(ax, u)
     return fig, ax
@@ -131,7 +127,7 @@ def finish(fig, note, source, credit, path):
         fig.text(L["left"], y, "Note: " + note, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
         y -= 0.026
     fig.text(L["left"], y, "Source: " + source, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
-    fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, color=COLORS["dek"], family=SANS, va="top")
+    fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, fontweight="bold", color=COLORS["ink"], family=SANS, va="top")
     fig.add_artist(plt.Line2D([L["left"], L["right"]], [0.022, 0.022], color=COLORS["ink"], lw=0.8 * u))
     fig.savefig(path, dpi=fig.dpi, facecolor="white")
     plt.close(fig)

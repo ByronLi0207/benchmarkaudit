@@ -80,3 +80,43 @@ tiny <- full_affine_interval(local, 3, 10, 1, 1, .5, level = 1e-17)
 stopifnot(tiny$half_width > 0)
 affine_close(tiny$half_width / (sqrt(pi / 2) * tiny$sd * 1e-17), 1)
 cat("PASS full-affine scale invariance and positive tiny-level half-width\n")
+
+scalar <- fit_local(0, 0, matrix(30), matrix(1))
+for (setup in list(c(weight = 3, se = 1e-16), c(weight = 100, se = 1e-14))) {
+  weight <- setup[["weight"]]
+  se <- setup[["se"]]
+  interval <- full_affine_interval(scalar, weight, weight, se, 1, .95)
+  expected_sd <- se / sqrt(weight^2 + se^2 / 30)
+  stopifnot(interval$perspective == 1, interval$area_weights == 0)
+  affine_close(interval$center, 1)
+  affine_close(interval$sd / expected_sd, 1)
+  affine_close(interval$worst_cross_cov / (se^2 / weight), 1)
+}
+pair <- fit_local(c(1, 2), c(0, 0), diag(2), diag(2))
+interval <- full_affine_interval(pair, 1, c(1, 1), 1e-17, c(1, 1), 1)
+stopifnot(interval$perspective == 1, all(interval$area_weights == 0))
+affine_close(interval$center, 1)
+affine_close(interval$sd / 1e-17, 1)
+affine_close(interval$worst_cross_cov / (1e-34 / 2), c(1, 1))
+cat("PASS full-affine very precise benchmark-only endpoints and covariance certificates\n")
+
+epsilon <- .Machine$double.eps
+interval <- full_affine_interval(pair, 1, c(1, 1), 1e-18, c(1, 1 + epsilon), 0)
+expected_variance <- epsilon^2 / 4 + 1e-36 * (1 + epsilon / 2)^2 / (1 + 1e-36)
+affine_close(interval$variance / expected_variance, 1)
+cat("PASS full-affine nearly parallel target retains a small independent contrast\n")
+
+local <- fit_local(1, 2^55, matrix(2^110), matrix(1e-4))
+regional <- full_affine_interval(local, 0, 0, 1, 1, .95)
+affine_close(regional$center, (1 / 1e-4 + 2^-55) / (1 / 1e-4 + 2^-110))
+cat("PASS full-affine center retains the direct estimate under extreme prior scaling\n")
+
+design <- matrix(c(.201, -.2, -.2, .201), 2)
+local <- fit_local(c(0, 0), c(0, 0), .1 * diag(2), design)
+target <- c(3, 3)
+weights <- c(3, 1)
+se <- .02
+interval <- full_affine_interval(local, 0, weights, se, target, 1)
+conditioned <- update_benchmark(local, 0, weights, se, interval$worst_cross_cov)
+affine_close(interval$variance, drop(crossprod(target, conditioned$cov %*% target)))
+cat("PASS full-affine nearly singular unit-radius covariance round trip\n")

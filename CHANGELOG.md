@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Stabilize near-noiseless interval endpoints, tiny innovations and covariance-witness round trips.
+- Add an outside-county prior sensitivity and independent parametric refits with a common coverage target.
+- Expose the overlap direction and installation entry point in the explorer and align the figures with the shared template.
 - Add a full-affine minimax interval to the public R API and check its error variance against the oracle gain floor.
 - Preserve exact and very small Schur complements and stabilize interval calculations under changes in benchmark units.
 - Analyze a published metro benchmark that crosses the Delaware state boundary and evaluate coverage with split working covariances.

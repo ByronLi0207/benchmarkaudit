@@ -47,11 +47,11 @@ def coverage_figure(frontier, simulations, area_count):
         f"Nominal {percent(nominal, 0)} intervals at synthetic overlap r = {radius:.2f} "
         f"along the cancellation direction, using CCHS margins from {area_count} areas",
         height_px=990,
-        title_chars=43,
+        title_chars=48,
         subtitle_chars=85,
-        title_size=18.5,
-        axis_bottom=0.23,
     )
+    position = ax.get_position()
+    ax.set_position([position.x0, 0.23, position.width, position.y1 - 0.23])
     style_axes(ax, grid_axis="y")
     for method, color, linestyle in (
         ("oracle", COLORS["dek"], (0, (4, 3))),
@@ -106,33 +106,32 @@ def variance_cover(frontier, area_count):
     floor = float(selected["guaranteed_gain"])
     radius = float(selected["radius"])
     fig, ax = new_figure(
-        f"At r ≤ {radius:.2f}, the minimum gain is {percent(floor)}, versus {percent(independent)} under independence.",
-        f"Percent reduction from the regional-only posterior variance for a provincial total "
-        f"modeled with CCHS margins from {area_count} areas",
-        title_chars=44,
+        f"With known covariance, the minimum gain is {percent(floor)}, "
+        f"versus {percent(independent)} under assumed independence.",
+        f"Reduction from the regional-only posterior variance for the provincial total. "
+        f"Synthetic budget r ≤ {radius:.2f}, using CCHS margins from {area_count} areas",
+        title_chars=49,
         subtitle_chars=82,
-        title_size=17.5,
-        axis_bottom=0.24,
     )
     style_axes(ax, grid_axis=None)
     x_upper = math.ceil(independent * 10) / 10 + 0.10
     positions = [0.88, 0.12]
     bars = ax.barh(
-        positions, [independent, floor], height=0.62,
+        positions, [independent, floor], height=0.50,
         color=[COLORS["neutral"], COLORS["main"]],
     )
     ax.bar_label(
         bars, labels=[percent(independent), percent(floor)], padding=7,
         fontsize=15, color=COLORS["ink"], family=SANS,
     )
-    ax.set_yticks(positions, ["Independence claim", "Minimum over budget"])
+    ax.set_yticks(positions, ["Assumed independence", "Known covariance\nMinimum over budget"])
     ax.tick_params(axis="y", labelsize=12.5, pad=12, labelcolor=COLORS["ink"])
     ax.set_xticks([])
     ax.set_xlim(0, x_upper)
-    ax.set_ylim(-0.43, 1.43)
+    ax.set_ylim(-0.21, 1.23)
     finish(
         fig,
-        note="The minimum compares joint updates using the correct covariance throughout the budget.",
+        note="The minimum ranges over covariance directions and overlaps within the budget.",
         source="validation/frontier.csv and published_margins.csv.",
         credit=CREDIT,
         path=VALIDATION / "cover.png",
@@ -150,17 +149,16 @@ def sensitivity_figure(table, area_count):
         f"Percent reduction from the regional-only interval width using CCHS margins "
         f"from {area_count} areas and overlap budget r={SENSITIVITY_RADIUS:.2f}",
         height_px=1050,
-        title_chars=43,
+        title_chars=48,
         subtitle_chars=82,
-        title_size=18.5,
-        axis_bottom=0.22,
     )
     original = left.get_position()
     # A shared scale compares total and area scenarios without magnifying small effects.
     width = (original.width - 0.07) / 2
-    height = original.height - 0.04
-    left.set_position([original.x0, original.y0, width, height])
-    right = fig.add_axes([original.x0 + width + 0.07, original.y0, width, height], sharey=left)
+    bottom = 0.22
+    height = original.y1 - bottom - 0.04
+    left.set_position([original.x0, bottom, width, height])
+    right = fig.add_axes([original.x0 + width + 0.07, bottom, width, height], sharey=left)
     scales = sorted({float(row["prior_sd_multiplier"]) for row in data})
     correl = sorted({float(row["area_error_correlation"]) for row in data})
     upper_bound = math.ceil(max(maxima) * 20) / 20

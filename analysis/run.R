@@ -1,7 +1,8 @@
 # Run from the repository root. Frozen inputs make the full validation offline.
 for (file in sort(list.files("R", pattern = "[.]R$", full.names = TRUE))) source(file)
 for (file in c("designs.R", "simulation.R", "cases.R", "report.R",
-               "review_acs.R", "review_comparisons.R", "review_metro.R")) {
+               "review_acs.R", "review_comparisons.R", "review_metro.R", "review_refit.R",
+               "review_vintage.R")) {
   source(file.path("analysis", file))
 }
 
@@ -134,7 +135,10 @@ withheld <- subset(review_acs, target == "withheld_county")
 review <- run_review_comparisons(cchs, seed = seed + 2L, repetitions = repetitions)
 review$partialPartition <- list(county = withheld$withheld_county, overlap = withheld$design_overlap,
                                 varianceGain = withheld$known_covariance_gain)
-review$metro <- run_review_metro(repetitions, seed + 3L)
+metro <- read_acs_metro()
+review$metro <- run_review_metro(metro, repetitions, seed + 3L)
+run_review_vintage(metro)
+run_review_refits(cchs, metro, seed + 6L, default_radius)
 write_report(cchs, observed, sensitivity, unname(summaries), scenarios, simulations,
              conditional, do.call(rbind, witness_rows), do.call(rbind, direction_rows),
              checks, seed, repetitions, default_radius, review)

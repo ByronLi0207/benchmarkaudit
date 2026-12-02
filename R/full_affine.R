@@ -5,6 +5,13 @@ affine_perspective <- function(local, prior_factor, weights, benchmark_se, targe
   design_factor <- local$design_factor
   prior_precision <- forwardsolve(t(prior_factor), identity)
   design_precision <- forwardsolve(t(design_factor), identity)
+  pivot <- which.max(abs(weights))
+  anchor <- weights[pivot]
+  # Strip off a parallel component before changing coordinates. Otherwise
+  # rounding a nearly exact regression coefficient can erase a small contrast.
+  contrast <- if (anchor == 0) target else vapply(seq_len(n), function(i) {
+    compensated_dot(c(target[i], -target[pivot]), c(anchor, weights[i])) / anchor
+  }, numeric(1))
   candidate <- function(p) {
     local_denominator <- radius + (1 - radius) * (1 - p)
     benchmark_denominator <- radius + (1 - radius) * p
@@ -14,17 +21,40 @@ affine_perspective <- function(local, prior_factor, weights, benchmark_se, targe
     root <- backsolve(qr.R(precision), identity)[order(precision$pivot), , drop = FALSE]
     target_coordinates <- drop(crossprod(root, target))
     benchmark_coordinates <- drop(crossprod(root, weights))
-    innovation_sd <- norm2(c(benchmark_se * sqrt(benchmark_denominator),
-                             sqrt(p) * benchmark_coordinates))
-    projection <- inner(target_coordinates, benchmark_coordinates / innovation_sd)
-    b <- if (p == 0) 0 else (p / innovation_sd) * projection
-    residual <- target_coordinates - b * benchmark_coordinates
-    design_projection <- drop(design_precision %*% (root %*% residual))
+    benchmark_norm <- norm2(benchmark_coordinates)
+    if (benchmark_norm > 0) {
+      direction <- benchmark_coordinates / benchmark_norm
+      projection <- compensated_dot(target_coordinates, direction)
+    }
+    if (p == 0 || benchmark_norm == 0) {
+      b <- 0
+      residual <- target_coordinates
+    } else {
+      noise_sd <- benchmark_se * sqrt(benchmark_denominator)
+      innovation_sd <- norm2(c(noise_sd, sqrt(p) * benchmark_norm))
+      b <- (p * (benchmark_norm / innovation_sd)) * (projection / innovation_sd)
+      contrast_coordinates <- drop(crossprod(root, contrast))
+      orthogonal <- contrast_coordinates - inner(contrast_coordinates, direction) * direction
+      residual <- orthogonal + (noise_sd / innovation_sd)^2 * projection * direction
+    }
+    posterior_loading <- drop(root %*% residual)
+    design_projection <- drop(design_precision %*% posterior_loading)
     a <- ((1 - p) / local_denominator) * drop(crossprod(design_precision, design_projection))
-    # The sign equals the sign of the profiled derivative without squaring.
-    slope <- norm2(design_projection) -
-      local_denominator * abs((benchmark_se / innovation_sd) * projection)
-    list(a = a, b = b, slope = slope, p = p)
+    # Compare the two terms of the profiled derivative after rescaling,
+    # without dividing the target projection by a near-zero benchmark SE.
+    design_norm <- norm2(design_projection)
+    slope <- if (benchmark_norm == 0) {
+      design_norm
+    } else if (p == 0) {
+      scale <- max(benchmark_norm, benchmark_se)
+      design_norm * (benchmark_se / scale) * benchmark_denominator -
+        local_denominator * abs(projection) * (benchmark_norm / scale)
+    } else {
+      scale <- max(innovation_sd, benchmark_norm)
+      design_norm * (innovation_sd / scale) -
+        local_denominator * abs(projection) * (benchmark_se / innovation_sd) * (benchmark_norm / scale)
+    }
+    list(a = a, b = b, slope = slope, p = p, posterior_loading = posterior_loading)
   }
 
   if (radius == 0) {
@@ -46,18 +76,20 @@ affine_perspective <- function(local, prior_factor, weights, benchmark_se, targe
                         tol = 8 * .Machine$double.eps)$root
     candidate(p)
   }
-  if (fit$p == 0) {
+  a_design <- drop(design_factor %*% fit$a)
+  a_norm <- norm2(a_design)
+  if (fit$b == 0) {
     # Choose a covariance that makes the unused benchmark's gradient zero.
-    a_design <- drop(design_factor %*% fit$a)
-    direction <- a_design / norm2(a_design)
-    fit$x <- direction * (inner(direction, design_factor %*% weights) / benchmark_se)
-  } else if (fit$p == 1) {
+    fit$x <- numeric(n)
+    if (a_norm > 0) {
+      direction <- a_design / a_norm
+      fit$x <- direction * (inner(direction, design_factor %*% weights) / benchmark_se)
+    }
+  } else if (a_norm == 0) {
     # Choose a covariance that makes the unused area weights' gradient zero.
-    prior_residual <- drop(local$prior_cov %*% (target - fit$b * weights))
-    fit$x <- (drop(forwardsolve(t(design_factor), prior_residual)) / fit$b) / benchmark_se
+    fit$x <- (drop(forwardsolve(t(design_factor), fit$posterior_loading)) / fit$b) / benchmark_se
   } else {
-    a_design <- drop(design_factor %*% fit$a)
-    fit$x <- (sign(fit$b) * radius) * (a_design / norm2(a_design))
+    fit$x <- (sign(fit$b) * radius) * (a_design / a_norm)
   }
   overlap <- norm2(fit$x)
   if (overlap > radius) fit$x <- (fit$x / overlap) * radius
@@ -75,7 +107,7 @@ full_affine_interval <- function(local, benchmark, weights, benchmark_se, target
   }
 
   # Work in dimensionless benchmark units, so common rescalings are harmless.
-  scale <- max(benchmark_se, abs(weights))
+  scale <- binary_unit(max(benchmark_se, abs(weights)))
   w <- weights / scale
   s <- benchmark_se / scale
   if (s == 0) stop("the benchmark standard error is too small relative to its weights", call. = FALSE)
@@ -84,11 +116,20 @@ full_affine_interval <- function(local, benchmark, weights, benchmark_se, target
   a <- fit$a
   k <- fit$b
   benchmark_weight <- k / scale
-  benchmark_shift <- benchmark_weight * benchmark - inner(k * w, local$prior_mean)
-  center <- inner(target, local$prior_mean) + inner(a, local$y - local$prior_mean) +
-    benchmark_shift
+  # The normal equations give T(t - a - kw) directly from the profiled
+  # loading. Use it for the prior coefficient to avoid subtracting fitted
+  # weights from the target or subtracting a large prior mean from the data.
+  prior_coordinates <- forwardsolve(t(prior_factor), fit$posterior_loading)
+  prior_weight <- backsolve(prior_factor, prior_coordinates)
+  scaled_benchmark <- benchmark / scale
+  center_weight <- k
+  if (!is.finite(scaled_benchmark)) {
+    scaled_benchmark <- benchmark
+    center_weight <- benchmark_weight
+  }
+  center <- compensated_dot(c(prior_weight, a, center_weight), c(local$prior_mean, local$y, scaled_benchmark))
 
-  prior_sd <- norm2(prior_factor %*% (a + k * w - target))
+  prior_sd <- norm2(prior_coordinates)
   local_sd <- norm2(local$design_factor %*% a)
   benchmark_sd <- abs(k * s)
   sd <- norm2(c(prior_sd, local_sd + radius * benchmark_sd,

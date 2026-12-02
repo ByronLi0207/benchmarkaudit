@@ -48,6 +48,9 @@ with \code{robust_interval()}, whose area coefficients are determined by a
 single benchmark coefficient. By the minimax theorem, the optimal full
 affine variance equals the local posterior target variance multiplied by
 one minus the least fractional gain from \code{benchmark_audit()}.
+Under the same fixed Gaussian model, the returned interval minimizes the
+worst expected length among measurable intervals, including intervals with
+data-dependent length, that meet the coverage level at every feasible covariance.
 }
 \value{
 A list containing \code{center}, \code{lower}, \code{upper}, \code{sd},

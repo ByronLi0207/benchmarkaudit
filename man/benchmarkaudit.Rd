@@ -68,9 +68,12 @@ boundary, the computation refines the covariance solve with compensated
 products and evaluates the residual-corrected variance. The benchmark is
 scaled internally to avoid squaring extreme units. An exact weight-sum
 covariance identity at the canonical marginal standard error identifies a
-duplicate. For correlated designs the solver also allows a capped roundoff
-bound for representational error in a boundary covariance. Innovation and
-innovation variance are returned in the original benchmark units.
+duplicate. For correlated designs the solver bounds the effect of rounding
+the cross-covariance and benchmark scale using the refined covariance solve.
+Generated boundary covariances are checked with the signed Schur complement
+and rounded inward when needed. Compensated products also preserve small
+innovations. Innovation and innovation variance are returned in the original
+benchmark units.
 
 \code{benchmark_audit()} takes the smallest fractional posterior variance gain
 over the admissible sampling cross-covariances. Each posterior in this
@@ -91,6 +94,8 @@ model it covers the target with at least the stated probability, averaging
 over both latent quantities and sampling errors, for every cross-covariance
 within the budget. The guarantee concerns this model-based average.
 The benchmark weight is zero at and above the minimum cancellation radius.
+The scalar search compares the point where proportional benchmark and target
+loadings cancel, since the objective can have a kink there.
 \code{full_affine_interval()} allows the area coefficients to vary as well.
 }
 \value{

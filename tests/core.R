@@ -459,6 +459,73 @@ check("tiny positive Gaussian coverage levels have a positive half-width", funct
   stopifnot(interval$half_width > 0, abs(interval$half_width / expected - 1) < 1e-14)
 })
 
+check("local posterior retains the observed mean with overwhelming observation precision", function() {
+  fit <- fit_local(1, 2^55, matrix(2^110), matrix(1e-4))
+  expected <- (1 / 1e-4 + 2^-55) / (1 / 1e-4 + 2^-110)
+  close_enough(fit$mean, expected, tolerance = 1e-14)
+})
+
+check("a noiseless update retains an innovation smaller than the observation units", function() {
+  eps <- .Machine$double.eps
+  fit <- fit_local(c(1 + eps, 1), numeric(2), diag(2), diag(2))
+  result <- update_benchmark(fit, 7 + 4 * eps, c(3 + 2 * eps, 4), 5, c(3, 4))
+  stopifnot(!result$duplicate, result$cov[1, 1] < 1e-28)
+  close_enough(result$mean, c(.5, .5), tolerance = 1e-14)
+})
+
+check("the restricted interval finds the optimum at a precise benchmark kink", function() {
+  fit <- fit_local(0, 0, matrix(1), matrix(1))
+  exact <- robust_interval(fit, 1, 1, 1e-12, 1, .95)
+  stopifnot(exact$benchmark_weight == 1, exact$center == 1,
+            abs(exact$sd / 1e-12 - 1) < 1e-14)
+
+  fit <- fit_local(0, 0, matrix(1e8), matrix(1e8))
+  # The rounded reciprocal of 161 does not multiply back to one.
+  exact <- robust_interval(fit, 161, 161, 1e-12, 1, .95)
+  stopifnot(exact$benchmark_weight == 1 / 161, exact$center == 1,
+            abs(exact$sd / (1e-12 / 161) - 1) < 1e-14)
+
+  prior <- 1e-6
+  design <- 500
+  se <- 1e-7
+  radius <- .7
+  fit <- fit_local(0, 0, matrix(prior), matrix(design))
+  near <- robust_interval(fit, 1, 1, se, 1, radius)
+  v <- 1 / (1 / prior + 1 / design)
+  h <- radius * se * v / sqrt(design)
+  coefficient <- (v - h) / (v + se^2 - 2 * h)
+  expected <- sqrt(v * (1 - coefficient)^2 + (se * coefficient)^2 +
+                     2 * h * coefficient * (1 - coefficient))
+  stopifnot(coefficient < 1, abs(near$sd / expected - 1) < 1e-12)
+})
+
+check("correlated unit-radius witnesses round-trip through the benchmark update", function() {
+  design <- matrix(c(.201, -.2, -.2, .201), 2)
+  fit <- fit_local(numeric(2), numeric(2), .1 * diag(2), design)
+  weights <- c(3, 1)
+  target <- c(3, 3)
+  se <- .02
+  audit <- benchmark_audit(fit, weights, se, target, 1)
+  interval <- robust_interval(fit, 0, weights, se, target, 1)
+  for (cross in list(audit$worst_cross_cov, interval$worst_cross_cov)) {
+    joint <- update_benchmark(fit, 0, weights, se, cross)
+    stopifnot(is.finite(joint$innovation_variance), joint$overlap <= 1)
+  }
+  joint <- update_benchmark(fit, 0, weights, se, audit$worst_cross_cov)
+  achieved <- 1 - dot(target, joint$cov %*% target) / audit$local_variance
+  close_enough(achieved, audit$guaranteed_gain, tolerance = 1e-12)
+})
+
+check("a materially negative correlated sampling Schur complement is rejected", function() {
+  design <- matrix(c(1, 1, 1, 1 + 2^-40), 2)
+  fit <- fit_local(numeric(2), numeric(2), diag(2), design)
+  cross <- c(.6, .6 + .8 * 2^-20) * (1 + 2^-28)
+  # The Cholesky factor is exactly [[1,1],[0,2^-20]] in this design.
+  exact <- 1 - (cross[1]^2 + (diff(cross) * 2^20)^2)
+  stopifnot(exact < -7e-9)
+  has_error(update_benchmark(fit, 0, numeric(2), 1, cross), "cross_cov")
+})
+
 if (length(failures)) {
   stop(length(failures), " failed check(s): ", paste(failures, collapse = "; "), call. = FALSE)
 }
