@@ -1,0 +1,18 @@
+geography,dguid,count,count_lower_95,count_upper_95,percent
+British Columbia,2021A000259,2719800,2657900,2773800,61.3
+"East Kootenay Health Service Delivery Area, British Columbia",2023A00075911,48600,44300,52100,65.0
+"Kootenay-Boundary Health Service Delivery Area, British Columbia",2023A00075912,53800,49700,58000,75.0
+"Okanagan Health Service Delivery Area, British Columbia",2023A00075913,229900,213300,243100,67.2
+"Thompson/Cariboo Health Service Delivery Area, British Columbia",2023A00075914,127500,118100,136000,65.3
+"Fraser East Health Service Delivery Area, British Columbia",2023A00075921,169600,157700,181500,63.5
+"Fraser North Health Service Delivery Area, British Columbia",2023A00075922,370000,347000,391800,58.4
+"Fraser South Health Service Delivery Area, British Columbia",2023A00075923,491100,459400,526900,61.9
+"Richmond Health Service Delivery Area, British Columbia",2023A00075931,113300,103500,122800,57.6
+"Vancouver Health Service Delivery Area, British Columbia",2023A00075932,350600,323900,374300,54.3
+"North Shore/Coast Garibaldi Health Service Delivery Area, British Columbia",2023A00075933,179000,168100,189300,68.6
+"South Vancouver Island Health Service Delivery Area, British Columbia",2023A00075941,221400,207100,235600,59.7
+"Central Vancouver Island Health Service Delivery Area, British Columbia",2023A00075942,149600,139900,160600,59.3
+"North Vancouver Island Health Service Delivery Area, British Columbia",2023A00075943,75000,69400,79700,67.7
+"Northwest Health Service Delivery Area, British Columbia",2023A00075951,35600,31800,38900,69.5
+"Northern Interior Health Service Delivery Area, British Columbia",2023A00075952,69400,63400,75600,59.9
+"Northeast Health Service Delivery Area, British Columbia",2023A00075953,35200,31400,38100,69.3

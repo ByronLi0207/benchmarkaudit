@@ -1,0 +1,234 @@
+if (!identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
+  library(benchmarkaudit)
+}
+
+close_enough <- function(a, b, tolerance = 1e-9) {
+  stopifnot(isTRUE(all.equal(a, b, tolerance = tolerance, check.attributes = FALSE)))
+}
+
+has_error <- function(expr, pattern) {
+  error <- tryCatch({ force(expr); NULL }, error = identity)
+  stopifnot(inherits(error, "error"), grepl(pattern, conditionMessage(error), fixed = TRUE))
+}
+
+failures <- character()
+check <- function(name, fn) {
+  tryCatch(
+    { fn(); cat("PASS", name, "\n") },
+    error = function(e) {
+      failures <<- c(failures, name)
+      cat("FAIL", name, "-", conditionMessage(e), "\n")
+    }
+  )
+}
+
+y <- c(11.3, 8.6)
+mu <- c(10.0, 9.0)
+T <- matrix(c(5, 1.2, 1.2, 3), 2)
+D <- matrix(c(2, 0.35, 0.35, 1.4), 2)
+w <- c(1, 1)
+t <- c(1, 0.3)
+s <- 2
+z <- 20.4
+L <- t(chol(D))
+dot <- function(x, y) sum(x * y)
+V <- solve(solve(T) + solve(D))
+m <- drop(V %*% (solve(T, mu) + solve(D, y)))
+
+check("non-diagonal local posterior agrees with the Gaussian information form", function() {
+  fit <- fit_local(y, mu, T, D)
+  close_enough(fit$mean, m)
+  close_enough(fit$cov, V)
+  close_enough(drop(fit$gain %*% (y - mu)), fit$mean - mu)
+  close_enough(fit$gain %*% D, V)
+})
+
+check("dimensions, finiteness, symmetry, SPD and budget inputs are checked", function() {
+  has_error(fit_local(y, 0, T, D), "prior_mean")
+  has_error(fit_local(c(NA, 2), mu, T, D), "y")
+  has_error(fit_local(y, mu, matrix(1, 2, 2), D), "prior_cov")
+  has_error(fit_local(y, mu, T, matrix(c(2, 0, 0.1, 2), 2)), "design_cov")
+  fit <- fit_local(y, mu, T, D)
+  has_error(update_benchmark(fit, z, w, s, drop(L %*% c(s * 1.01, 0))), "cross_cov")
+  has_error(update_benchmark(fit, z, w, 0, c(0, 0)), "benchmark_se")
+  has_error(benchmark_audit(fit, w, s, c(0, 0), 0.8), "target")
+  has_error(benchmark_audit(fit, w, s, t, 1.01), "radius")
+  has_error(robust_interval(fit, z, w, s, t, 0.8, 1), "level")
+})
+
+check("joint posterior matches independent block conditioning", function() {
+  fit <- fit_local(y, mu, T, D)
+  cross <- drop(L %*% c(0.6, -0.25))
+  joint <- update_benchmark(fit, z, w, s, cross)
+  H <- rbind(diag(2), w)
+  Ycov <- H %*% T %*% t(H) + rbind(cbind(D, cross), c(cross, s^2))
+  XYcov <- T %*% t(H)
+  close_enough(joint$mean, drop(mu + XYcov %*% solve(Ycov, c(y, z) - H %*% mu)))
+  close_enough(joint$cov, T - XYcov %*% solve(Ycov, t(XYcov)))
+})
+
+check("deterministic duplicates preserve posterior and reject contradictions", function() {
+  for (unit in c(1e-4, 1, 1e4)) {
+    fit <- fit_local(unit * y, unit * mu, unit^2 * T, unit^2 * D)
+    repeat_se <- sqrt(dot(w, D %*% w))
+    cross <- drop(D %*% w)
+    result <- update_benchmark(fit, unit * dot(w, y), w, unit * repeat_se, unit^2 * cross)
+    close_enough(result$mean, fit$mean)
+    close_enough(result$cov, fit$cov)
+    has_error(update_benchmark(fit, unit * (dot(w, y) + 0.01), w, unit * repeat_se,
+                               unit^2 * cross), "deterministic duplicate")
+  }
+})
+
+check("an exact one-area duplicate remains the worst case at radius one", function() {
+  fit <- fit_local(2, 0, matrix(0.3), matrix(0.1))
+  weight <- 0.3
+  se <- weight * sqrt(0.1)
+  audit <- benchmark_audit(fit, weight, se, 1, 1)
+  stopifnot(audit$zero_gain_feasible)
+  close_enough(audit$zero_gain_radius, 1)
+  close_enough(audit$guaranteed_gain, 0)
+  posterior <- update_benchmark(fit, 2 * weight, weight, se, audit$worst_cross_cov)
+  stopifnot(posterior$duplicate)
+  close_enough(robust_interval(fit, 2 * weight, weight, se, 1, 1)$benchmark_weight, 0)
+})
+
+check("a near-duplicate with positive innovation noise remains a valid benchmark", function() {
+  fit <- fit_local(y, mu, T, D)
+  exact_se <- sqrt(dot(w, D %*% w))
+  noisy_se <- exact_se * (1 + 8e-15)
+  result <- update_benchmark(fit, dot(w, y) + 1e-7, w, noisy_se, drop(D %*% w))
+  stopifnot(result$innovation_variance > 0, !result$duplicate)
+  close_enough(result$mean, fit$mean)
+  close_enough(result$cov, fit$cov)
+})
+
+check("a different boundary benchmark can provide an exact observation", function() {
+  fit <- fit_local(y, mu, T, D)
+  repeat_se <- sqrt(dot(w, D %*% w))
+  cross <- drop(0.8 * (D %*% w))
+  result <- update_benchmark(fit, z, w, 0.8 * repeat_se, cross)
+  close_enough(dot(w, result$mean), (z - 0.8 * dot(w, y)) / 0.2)
+  stopifnot(abs(dot(w, result$cov %*% w)) < 1e-12)
+  stopifnot(min(eigen(result$cov, symmetric = TRUE, only.values = TRUE)$values) > -1e-12)
+})
+
+check("correlated boundary survives whitening roundoff within matrix precision", function() {
+  narrow <- matrix(c(1, 1, 1, 1 + 1e-8), 2)
+  fit <- fit_local(y, mu, T, narrow)
+  cross <- drop(t(chol(narrow)) %*% c(0.6, 0.8))
+  result <- update_benchmark(fit, z, w, 1, cross)
+  loading <- w - solve(narrow, cross)
+  close_enough(dot(loading, result$mean), z - dot(w - loading, y), tolerance = 2e-7)
+  stopifnot(result$overlap == 1, !result$duplicate)
+})
+
+check("sharp audit agrees with brute force and returns feasible attaining covariance", function() {
+  fit <- fit_local(y, mu, T, D)
+  v <- dot(t, V %*% t)
+  radius <- 0.54
+  audit <- benchmark_audit(fit, w, s, t, radius)
+  angle <- seq(0, 2 * pi, length.out = 1001)
+  grid <- as.matrix(expand.grid(scale = seq(0, radius, length.out = 101), angle = angle))
+  x <- rbind(grid[, 1] * cos(grid[, 2]), grid[, 1] * sin(grid[, 2]))
+  d <- w - solve(D, L %*% x * s)
+  improvement <- drop(crossprod(t, V %*% d))^2 /
+    (v * (colSums(d * (V %*% d)) + s^2 * (1 - colSums(x^2))))
+  close_enough(audit$local_variance, v)
+  stopifnot(min(improvement) - audit$guaranteed_gain > -1e-9,
+            min(improvement) - audit$guaranteed_gain < 1e-5)
+  stopifnot(sqrt(sum(solve(L, audit$worst_cross_cov / s)^2)) <= radius + 1e-9)
+  result <- update_benchmark(fit, z, w, s, audit$worst_cross_cov)
+  close_enough((v - dot(t, result$cov %*% t)) / v, audit$guaranteed_gain)
+})
+
+check("zero-gain witness, unattainable threshold, and zero-budget endpoint", function() {
+  fit <- fit_local(y, mu, T, D)
+  v <- dot(t, V %*% t)
+  alpha <- dot(t, V %*% w)
+  expected <- abs(alpha) / (s * sqrt(dot(V %*% t, solve(D, V %*% t))))
+  audit <- benchmark_audit(fit, w, s, t, 1)
+  close_enough(audit$zero_gain_radius, expected)
+  close_enough(audit$guaranteed_gain, 0)
+  result <- update_benchmark(fit, z, w, s, audit$zero_gain_witness)
+  close_enough(dot(t, result$cov %*% t), v)
+  close_enough(dot(t, result$mean), dot(t, fit$mean))
+  tiny_benchmark <- benchmark_audit(fit, w, 0.25, t, 1)
+  stopifnot(tiny_benchmark$zero_gain_radius > 1, tiny_benchmark$guaranteed_gain > 0)
+  tiny_result <- update_benchmark(fit, z, w, 0.25, tiny_benchmark$worst_cross_cov)
+  close_enough((v - dot(t, tiny_result$cov %*% t)) / v, tiny_benchmark$guaranteed_gain)
+  no_overlap <- benchmark_audit(fit, w, s, t, 0)
+  close_enough(no_overlap$guaranteed_gain, alpha^2 / ((s^2 + dot(w, V %*% w)) * v))
+  close_enough(no_overlap$guaranteed_gain, no_overlap$independent_gain)
+  close_enough(no_overlap$worst_cross_cov, c(0, 0))
+  diagonal <- fit_local(y, mu, diag(2), diag(2))
+  contrast <- benchmark_audit(diagonal, w, s, c(1, -1), 0)
+  close_enough(contrast$zero_gain_radius, 0)
+  close_enough(contrast$guaranteed_gain, 0)
+})
+
+check("budget-only interval matches the joint interval at zero overlap", function() {
+  fit <- fit_local(y, mu, T, D)
+  joint <- update_benchmark(fit, z, w, s, c(0, 0))
+  R <- robust_interval(fit, z, w, s, t, 0)
+  close_enough(R$center, dot(t, joint$mean))
+  close_enough(R$sd^2, dot(t, joint$cov %*% t))
+  close_enough(R$upper - R$center, stats::qnorm(0.975) * R$sd)
+})
+
+check("budget-only minimax cap is tight, with signed targets and verified coverage", function() {
+  fit <- fit_local(y, mu, T, D)
+  radius <- 0.53
+  target <- -t
+  robust <- robust_interval(fit, z, w, s, target, radius)
+  lam <- robust$benchmark_weight
+  local_gain <- T %*% solve(T + D)
+  a <- drop(crossprod(local_gain, target - lam * w))
+  prior_loading <- a + lam * w - target
+  sigma <- function(coefficient, cross) {
+    loading <- drop(crossprod(local_gain, target - coefficient * w))
+    prior_direction <- loading + coefficient * w - target
+    dot(prior_direction, T %*% prior_direction) + dot(loading, D %*% loading) +
+      coefficient^2 * s^2 + 2 * coefficient * dot(loading, cross)
+  }
+  stopifnot(lam < 0,
+            sqrt(sum(solve(L, robust$worst_cross_cov / s)^2)) <= radius + 1e-10,
+            dot(lam * a, robust$worst_cross_cov) > 0,
+            robust$sd^2 < robust$local_variance)
+  close_enough(robust$sd^2, sigma(lam, robust$worst_cross_cov))
+  candidate <- seq(0, 2 * dot(target, V %*% w) / (s^2 + dot(w, V %*% w)),
+                   length.out = 1501)
+  worst <- vapply(candidate, function(coefficient) {
+    loading <- drop(crossprod(local_gain, target - coefficient * w))
+    sigma(coefficient, c(0, 0)) +
+      2 * s * radius * abs(coefficient) * sqrt(dot(loading, D %*% loading))
+  }, numeric(1))
+  stopifnot(min(worst) - robust$sd^2 > -1e-8, min(worst) - robust$sd^2 < 1e-5)
+
+  set.seed(20261202)
+  runs <- 20000L
+  centered_theta <- t(chol(T)) %*% matrix(rnorm(2L * runs), 2)
+  x <- solve(L, robust$worst_cross_cov / s)
+  errors <- matrix(rnorm(2L * runs), 2)
+  benchmark_error <- s * (drop(crossprod(x, errors)) + sqrt(1 - sum(x^2)) * rnorm(runs))
+  error <- drop(crossprod(prior_loading, centered_theta)) +
+    drop(crossprod(a, L %*% errors)) + lam * benchmark_error
+  coverage <- mean(abs(error) <= (robust$upper - robust$center))
+  stopifnot(abs(coverage - 0.95) < 0.007)
+})
+
+check("the robust weight switches to zero at the sharp oracle threshold", function() {
+  fit <- fit_local(y, mu, T, D)
+  alpha <- dot(t, V %*% w)
+  limit <- abs(alpha) / (s * sqrt(dot(V %*% t, solve(D, V %*% t))))
+  active <- robust_interval(fit, z, w, s, t, 0.8 * limit)
+  inactive <- robust_interval(fit, z, w, s, t, 1)
+  stopifnot(active$benchmark_weight > 0, abs(limit) < 1)
+  close_enough(inactive$benchmark_weight, 0)
+  close_enough(inactive$center, dot(t, fit$mean))
+  close_enough(inactive$sd^2, dot(t, V %*% t))
+})
+
+if (length(failures)) {
+  stop(length(failures), " failed check(s): ", paste(failures, collapse = "; "), call. = FALSE)
+}

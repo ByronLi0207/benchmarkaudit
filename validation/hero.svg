@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 490" role="img" aria-labelledby="title desc">
+<title id="title">Benchmark overlap can create false precision</title>
+<desc id="desc">In the default modeled case, independence implies 48.23% posterior variance reduction. The minimum with known covariance is 2.07%. The selected direction also leads to 84.15% simulated coverage under independence and 94.92% under joint modeling.</desc>
+<rect width="1240" height="490" rx="20" fill="#f5f0e7"/>
+<g font-family="Arial,Helvetica,sans-serif" fill="#2f1b2c">
+<text x="34" y="37" font-size="14" font-weight="700" letter-spacing="1.6" fill="#8c2d51">BENCHMARK OVERLAP AUDIT</text>
+<text x="34" y="80" font-family="Georgia,serif" font-size="37">One survey. Two estimates.</text>
+<text x="35" y="108" font-size="15" fill="#625360">Provincial total · Community belonging · Scenario r = 0.95 · r² = 90.25%</text>
+<rect x="30" y="126" width="720" height="321" rx="13" fill="#fffaf3" stroke="#daccbc"/>
+<rect x="768" y="126" width="442" height="321" rx="13" fill="#fffaf3" stroke="#daccbc"/>
+<text x="48" y="150" font-size="16" font-weight="700">Analytic interval coverage along the cancellation direction</text>
+<line x1="85.00" x2="685.00" y1="359.00" y2="359.00" stroke="#e9e0d8" stroke-dasharray="0"/>
+<line x1="85.00" x2="685.00" y1="308.25" y2="308.25" stroke="#e9e0d8" stroke-dasharray="0"/>
+<line x1="85.00" x2="685.00" y1="257.50" y2="257.50" stroke="#e9e0d8" stroke-dasharray="0"/>
+<line x1="85.00" x2="685.00" y1="206.75" y2="206.75" stroke="#92788b" stroke-dasharray="6 4"/>
+<line x1="85.00" x2="685.00" y1="156.00" y2="156.00" stroke="#e9e0d8" stroke-dasharray="0"/>
+<text x="77" y="363.00" text-anchor="end" font-size="11">80%</text>
+<text x="77" y="312.25" text-anchor="end" font-size="11">85%</text>
+<text x="77" y="261.50" text-anchor="end" font-size="11">90%</text>
+<text x="77" y="210.75" text-anchor="end" font-size="11">95%</text>
+<text x="77" y="160.00" text-anchor="end" font-size="11">100%</text>
+<text x="85.00" y="379" text-anchor="middle" font-size="11">0.00</text>
+<text x="235.00" y="379" text-anchor="middle" font-size="11">0.25</text>
+<text x="385.00" y="379" text-anchor="middle" font-size="11">0.50</text>
+<text x="535.00" y="379" text-anchor="middle" font-size="11">0.75</text>
+<text x="685.00" y="379" text-anchor="middle" font-size="11">1.00</text>
+<line x1="655.00" x2="655.00" y1="156.00" y2="359.00" stroke="#b49cab" stroke-dasharray="3 4"/>
+<polyline fill="none" stroke="#982d57" stroke-width="3.4" points="85.00,206.75 91.00,207.88 97.00,209.01 103.00,210.14 109.00,211.28 115.00,212.42 121.00,213.57 127.00,214.72 133.00,215.87 139.00,217.02 145.00,218.18 151.00,219.34 157.00,220.51 163.00,221.67 169.00,222.84 175.00,224.01 181.00,225.18 187.00,226.35 193.00,227.52 199.00,228.70 205.00,229.88 211.00,231.05 217.00,232.23 223.00,233.41 229.00,234.59 235.00,235.77 241.00,236.95 247.00,238.13 253.00,239.31 259.00,240.50 265.00,241.68 271.00,242.86 277.00,244.04 283.00,245.22 289.00,246.40 295.00,247.58 301.00,248.76 307.00,249.94 313.00,251.12 319.00,252.29 325.00,253.47 331.00,254.65 337.00,255.82 343.00,256.99 349.00,258.17 355.00,259.34 361.00,260.51 367.00,261.68 373.00,262.84 379.00,264.01 385.00,265.17 391.00,266.33 397.00,267.50 403.00,268.65 409.00,269.81 415.00,270.97 421.00,272.12 427.00,273.27 433.00,274.42 439.00,275.57 445.00,276.72 451.00,277.86 457.00,279.01 463.00,280.15 469.00,281.29 475.00,282.42 481.00,283.56 487.00,284.69 493.00,285.82 499.00,286.94 505.00,288.07 511.00,289.19 517.00,290.31 523.00,291.43 529.00,292.55 535.00,293.66 541.00,294.77 547.00,295.88 553.00,296.98 559.00,298.09 565.00,299.19 571.00,300.29 577.00,301.38 583.00,302.48 589.00,303.57 595.00,304.66 601.00,305.74 607.00,306.83 613.00,307.91 619.00,308.98 625.00,310.06 631.00,311.13 637.00,312.20 643.00,313.27 649.00,314.34 655.00,315.40 661.00,316.46 667.00,317.51 673.00,318.57 679.00,319.62 685.00,320.67"/>
+<polyline fill="none" stroke="#17645b" stroke-width="3.4" points="85.00,206.75 91.00,206.75 97.00,206.75 103.00,206.75 109.00,206.75 115.00,206.75 121.00,206.75 127.00,206.75 133.00,206.75 139.00,206.75 145.00,206.75 151.00,206.75 157.00,206.75 163.00,206.75 169.00,206.75 175.00,206.75 181.00,206.75 187.00,206.75 193.00,206.75 199.00,206.75 205.00,206.75 211.00,206.75 217.00,206.75 223.00,206.75 229.00,206.75 235.00,206.75 241.00,206.75 247.00,206.75 253.00,206.75 259.00,206.75 265.00,206.75 271.00,206.75 277.00,206.75 283.00,206.75 289.00,206.75 295.00,206.75 301.00,206.75 307.00,206.75 313.00,206.75 319.00,206.75 325.00,206.75 331.00,206.75 337.00,206.75 343.00,206.75 349.00,206.75 355.00,206.75 361.00,206.75 367.00,206.75 373.00,206.75 379.00,206.75 385.00,206.75 391.00,206.75 397.00,206.75 403.00,206.75 409.00,206.75 415.00,206.75 421.00,206.75 427.00,206.75 433.00,206.75 439.00,206.75 445.00,206.75 451.00,206.75 457.00,206.75 463.00,206.75 469.00,206.75 475.00,206.75 481.00,206.75 487.00,206.75 493.00,206.75 499.00,206.75 505.00,206.75 511.00,206.75 517.00,206.75 523.00,206.75 529.00,206.75 535.00,206.75 541.00,206.75 547.00,206.75 553.00,206.75 559.00,206.75 565.00,206.75 571.00,206.75 577.00,206.75 583.00,206.75 589.00,206.75 595.00,206.75 601.00,206.75 607.00,206.75 613.00,206.75 619.00,206.75 625.00,206.75 631.00,206.75 637.00,206.75 643.00,206.75 649.00,206.75 655.00,206.75 661.00,206.75 667.00,206.75 673.00,206.75 679.00,206.75 685.00,206.75"/>
+<circle cx="655.00" cy="315.40" r="5.7" fill="#982d57" stroke="white"/>
+<circle cx="655.00" cy="206.75" r="5.7" fill="#17645b" stroke="white"/>
+<text x="387" y="401" text-anchor="middle" font-size="13">Sampling-error overlap r</text>
+<text x="66" y="428" font-size="13" font-weight="700" fill="#982d57">Assume independence</text>
+<text x="242" y="428" font-size="13" font-weight="700" fill="#17645b">Known covariance</text>
+<text x="447" y="428" font-size="13" fill="#625360">Dashed line marks 95% nominal</text>
+<text x="795" y="157" font-size="18" font-weight="700">Posterior variance saved</text>
+<text x="795" y="180" font-size="13" fill="#625360">Relative to the regional-only posterior variance</text>
+<text x="795" y="219" font-size="14" font-weight="700" fill="#982d57">Claim under independence</text>
+<text x="795" y="270" font-family="Georgia,serif" font-size="50" fill="#982d57">48.23%</text>
+<text x="795" y="304" font-size="14" font-weight="700" fill="#17645b">Minimum with known covariance</text>
+<text x="795" y="355" font-family="Georgia,serif" font-size="50" fill="#17645b">2.07%</text>
+<text x="795" y="383" font-size="13" fill="#625360">Over all covariances within the selected budget.</text>
+<text x="795" y="420" font-size="13" fill="#625360">Simulated coverage at the marker is 84.15% vs 94.92%.</text>
+<text x="34" y="471" font-size="12" fill="#625360">ACS replicate check: the released state count and its 80 replicates equal the sums of the matching county values.</text>
+</g></svg>

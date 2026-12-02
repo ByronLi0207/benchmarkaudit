@@ -1,0 +1,117 @@
+\name{benchmarkaudit}
+\alias{fit_local}
+\alias{update_benchmark}
+\alias{benchmark_audit}
+\alias{robust_interval}
+\title{Audit the Incremental Precision of a Noisy Linear Benchmark}
+\description{
+Fit a Gaussian area-level posterior, update it with a benchmark of known
+sampling covariance, or audit sensitivity to a bound on unknown sampling
+cross-covariance. A budget-only interval is available when the cross-covariance
+is unavailable.
+}
+\usage{
+fit_local(y, prior_mean, prior_cov, design_cov)
+
+update_benchmark(local, benchmark, weights, benchmark_se, cross_cov)
+
+benchmark_audit(local, weights, benchmark_se, target, radius)
+
+robust_interval(local, benchmark, weights, benchmark_se, target,
+                radius, level = 0.95)
+}
+\arguments{
+  \item{y}{Finite numeric vector of direct local estimates, one per area.}
+  \item{prior_mean}{Prior mean vector for the true local quantities.}
+  \item{prior_cov}{Symmetric positive-definite prior covariance matrix
+  of the true local quantities.}
+  \item{design_cov}{Symmetric positive-definite sampling covariance matrix
+  for the local estimates. Non-diagonal matrices are accepted.}
+  \item{local}{A fitted object from \code{fit_local()}.}
+  \item{benchmark}{One finite benchmark estimate on the scale defined by
+  \code{weights}.}
+  \item{weights}{Finite coefficient vector mapping the true local quantities
+  to the true benchmark.}
+  \item{benchmark_se}{Strictly positive marginal sampling standard error of
+  the benchmark, with a representable variance.}
+  \item{cross_cov}{Finite vector of sampling covariances between the local
+  estimates and the benchmark. Its joint sampling covariance must be positive
+  semidefinite.}
+  \item{target}{Nonzero finite vector of coefficients defining the
+  linear quantity of interest.}
+  \item{radius}{Upper bound, from zero to one, on the multiple correlation
+  between the benchmark sampling error and the local sampling errors. The
+  squared radius bounds their linear explanatory power for the benchmark
+  sampling error.}
+  \item{level}{Desired model-based coverage probability, strictly between zero
+  and one.}
+}
+\details{
+The model treats the prior mean and covariance and the sampling covariance
+inputs as fixed. Sampling errors are jointly Gaussian and independent of the
+latent local quantities. Each sampling error has mean zero.
+
+For \code{update_benchmark()}, an exact duplicate exists when the benchmark
+shares the observed weighted sum of local estimates deterministically.
+That update preserves the local posterior and rejects an observed benchmark
+inconsistent with the duplicate model. Other singular joint sampling
+covariances can yield an exact linear observation after removing the part of
+the benchmark error that the local errors predict. A whitened overlap that
+exceeds one solely within a Cholesky-roundoff allowance is treated as having
+zero innovation noise. The allowance scales with the triangular factor's
+condition estimate, with a cap of the square root of machine precision.
+An overlap below one retains its positive innovation noise.
+
+\code{benchmark_audit()} takes the smallest fractional posterior variance gain
+over the admissible sampling cross-covariances. Each posterior in this
+comparison conditions using the corresponding cross-covariance. The variance
+baseline comes from the local posterior. The minimum cancellation radius may
+exceed one, in which case its algebraic witness is outside the joint
+positive-semidefinite set. The diagnostic is independent of the observed
+benchmark value.
+
+\code{robust_interval()} uses the bound without knowing the actual
+cross-covariance. It minimizes worst-case error variance within the family
+whose center is the local posterior target mean plus a constant times the
+benchmark minus its local posterior mean. Under the specified Gaussian
+model it covers the target with at least the stated probability, averaging
+over both latent quantities and sampling errors, for every cross-covariance
+within the budget. The guarantee concerns this model-based average.
+The benchmark weight is zero at and above the minimum cancellation radius.
+}
+\value{
+\code{fit_local()} returns an object of class \code{benchmarkaudit_local}
+with \code{y}, \code{prior_mean}, \code{prior_cov}, \code{design_cov},
+posterior \code{mean} and \code{cov}, and local update matrix \code{gain}.
+Additional entries cache Cholesky factors.
+
+\code{update_benchmark()} returns posterior \code{mean} and \code{cov},
+the residualized \code{innovation} and its \code{innovation_variance},
+the sampling-error \code{overlap}, and a logical \code{duplicate} flag.
+
+\code{benchmark_audit()} returns \code{local_variance}, \code{independent_gain},
+\code{guaranteed_gain}, \code{zero_gain_radius}, \code{zero_gain_witness},
+\code{zero_gain_feasible}, \code{worst_cross_cov}, \code{worst_overlap} and
+\code{solver_residual}. Gains are fractions. The worst cross-covariance is
+an attaining vector within the requested budget, up to numerical tolerance.
+The solver residual reports the minimized fractional comparison residual.
+
+\code{robust_interval()} returns \code{center}, \code{lower}, \code{upper},
+\code{sd} (the maximum error standard deviation for the selected center),
+\code{benchmark_weight}, an attaining \code{worst_cross_cov},
+\code{local_variance}, \code{level} and \code{half_width}.
+}
+\examples{
+y <- c(11.3, 8.6)
+prior_cov <- matrix(c(5, 1.2, 1.2, 3), 2)
+design_cov <- matrix(c(2, 0.35, 0.35, 1.4), 2)
+local <- fit_local(y, c(10, 9), prior_cov, design_cov)
+weights <- c(1, 1)
+target <- c(1, 0.3)
+
+audit <- benchmark_audit(local, weights, 2, target, radius = 0.5)
+audit[c("independent_gain", "guaranteed_gain", "zero_gain_radius")]
+
+update_benchmark(local, 20.4, weights, 2, c(0, 0))$mean
+robust_interval(local, 20.4, weights, 2, target, radius = 0.5)
+}

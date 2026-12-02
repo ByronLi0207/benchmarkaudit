@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Audit what a survey benchmark adds when its sampling errors overlap with regional estimates.">
+  <meta name="theme-color" content="#f5f0e7">
+  <title>Benchmark Overlap Audit</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="audit.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="wordmark">
+        <span class="mark" aria-hidden="true"><i></i><i></i></span>
+        Benchmark Overlap Audit
+      </div>
+      <nav aria-label="On this page">
+        <a href="#intervals">Intervals</a>
+        <a href="#data">Data and assumptions</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <h1 id="page-title">One survey. Two estimates.<br><em>How much new evidence?</em></h1>
+          <p>Regional estimates and a benchmark can share sampling error. Audit whether adding the benchmark justifies a tighter interval.</p>
+        </div>
+        <aside class="hero-side">
+          <p class="label">Worked example</p>
+          <p id="example-context">Community belonging<br>in British Columbia</p>
+          <p class="secondary">Public release scales · simulated covariance</p>
+        </aside>
+      </section>
+
+      <p id="loading" role="status">Loading the reproducible scenarios…</p>
+      <noscript>This explorer needs JavaScript to read the local scenario results.</noscript>
+
+      <div id="explorer" hidden>
+        <section class="controls" aria-label="Scenario controls">
+          <div class="control-fields">
+            <label for="target">
+              Estimate target
+              <select id="target"></select>
+            </label>
+            <label for="direction">
+              Covariance direction
+              <select id="direction" aria-describedby="direction-note"></select>
+            </label>
+            <label for="comparison">
+              Compare independence with
+              <select id="comparison"></select>
+            </label>
+            <div class="slider-field">
+              <div class="slider-title">
+                <label for="radius">Overlap radius <i>r</i></label>
+                <output id="radius-value" for="radius"></output>
+              </div>
+              <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
+              <p id="radius-note">Up to <strong id="radius-square"></strong> (<i>r</i>²) of benchmark error variance can be predicted from regional errors.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="result-layout">
+          <section class="gains" aria-labelledby="gain-title">
+            <div class="gains-header">
+              <h2 id="gain-title">Posterior variance saved</h2>
+              <p>Relative to the regional-only posterior for <strong id="target-caption"></strong>.</p>
+            </div>
+            <div class="gain-cards">
+              <div class="gain-card independent-claim">
+                <p class="label">Claim under independence</p>
+                <strong id="claim" class="gain-number"></strong>
+                <p>Reported when covariance is set to zero.</p>
+              </div>
+              <div class="gain-card guarantee">
+                <p class="label">Minimum with known covariance</p>
+                <strong id="floor" class="gain-number"></strong>
+                <p>Across all covariance vectors with overlap ≤ <i>r</i>.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="coverage" aria-labelledby="coverage-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="coverage-title">Analytic coverage by covariance direction</h2>
+                <p id="direction-note"></p>
+              </div>
+              <div class="plot-modes" aria-label="Chart metric" role="group">
+                <button id="show-coverage" type="button" aria-pressed="true">Coverage</button>
+                <button id="show-gain" type="button" aria-pressed="false">Variance gain</button>
+              </div>
+            </div>
+            <div class="legend" aria-label="Chart key">
+              <span><i class="line independent" aria-hidden="true"></i><span id="independent-key"></span></span>
+              <span><i class="line oracle" aria-hidden="true"></i>Known covariance</span>
+              <span id="nominal-key"><i class="line nominal" aria-hidden="true"></i><span id="nominal-tag"></span> nominal</span>
+              <span id="floor-key" hidden><i class="line floor" aria-hidden="true"></i>Minimum across budget</span>
+              <span id="comparison-key" hidden><i class="line comparison" aria-hidden="true"></i><span id="comparison-label"></span></span>
+            </div>
+            <svg viewBox="0 0 800 270" id="chart" role="img" aria-labelledby="coverage-title chart-description">
+              <desc id="chart-description"></desc>
+            </svg>
+            <div class="chart-callout" id="chart-callout" hidden>
+              <p class="label" id="chart-callout-title"></p>
+              <div class="chart-readout" id="chart-readout"></div>
+            </div>
+          </section>
+
+          <section class="intervals" id="intervals" aria-labelledby="interval-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="interval-title">Intervals at <i>r</i> = <span id="interval-radius"></span></h2>
+                <p id="coverage-note"></p>
+              </div>
+            </div>
+            <div class="interval-wrap">
+              <table>
+                <caption class="visually-hidden">Analytic coverage, simulation check and full width at the selected radius and covariance direction</caption>
+                <thead>
+                  <tr><th scope="col">Method</th><th scope="col"><abbr title="Analytic coverage">Analytic</abbr></th><th scope="col"><abbr title="Simulated coverage">Sim.</abbr></th><th scope="col"><abbr title="Monte Carlo standard error">MCSE</abbr></th><th scope="col">Full width</th></tr>
+                </thead>
+                <tbody id="interval-table"></tbody>
+              </table>
+            </div>
+            <div class="decision" id="decision">
+              <p class="label">When the covariance is unknown</p>
+              <p id="robust-readout"></p>
+            </div>
+            <p class="footer-note" id="guarantee-note"></p>
+          </section>
+        </div>
+
+        <section id="data" class="evidence" aria-labelledby="evidence-title">
+          <h2 id="evidence-title">What the surveys tell us</h2>
+          <div class="evidence-grid">
+            <article class="evidence-card">
+              <h3>Canadian release · Published counts</h3>
+              <p id="cchs-context"></p>
+              <dl class="source-values">
+                <div><dt>Provincial count</dt><dd id="cchs-benchmark"></dd></div>
+                <div><dt>Sum of regional counts</dt><dd id="cchs-sum"></dd></div>
+                <div><dt>Absolute gap</dt><dd id="cchs-gap"></dd></div>
+              </dl>
+              <p id="cchs-note"></p>
+              <p class="attribution">Adapted from Statistics Canada, <a href="https://doi.org/10.25318/1310097201-eng">Health characteristics, two-year period estimates</a>, 2023/2024. This does not constitute an endorsement by Statistics Canada of this product.</p>
+            </article>
+            <article class="evidence-card" id="acs-card" hidden>
+              <h3 id="acs-title"></h3>
+              <p id="acs-context"></p>
+              <dl class="source-values" id="acs-values"></dl>
+              <p id="acs-note"></p>
+              <p class="attribution" id="acs-source"></p>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="footer" hidden>
+      <a href="data.js">Read the verified scenario data</a>
+      <span>Gaussian area-level model · Prior-predictive coverage</span>
+    </footer>
+  </div>
+</body>
+</html>

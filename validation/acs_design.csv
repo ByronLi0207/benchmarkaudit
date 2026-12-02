@@ -1,0 +1,3 @@
+"case","units","replicate_count","overlap","explained_share","overlap_if_only_D_diagonalized","diagonalized_block_feasible","max_count_moe_gap_people","max_absolute_area_correlation","point_aggregation_gap","max_replicate_aggregation_gap","joint_min_eigenvalue","exact_duplicate"
+"acs_count","people",80,1,1,0.971540724669609,TRUE,0.434461366442861,0.134571595874107,0,0,-1.26852408958607e-09,TRUE
+"acs_rate","percentage points",80,0.999999879164872,0.999999758329759,0.973793349567971,TRUE,0.434461366442861,0.133583284373834,0,0.000146993191640021,1.13063062308573e-08,FALSE
