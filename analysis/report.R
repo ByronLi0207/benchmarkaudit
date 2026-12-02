@@ -43,7 +43,7 @@ flatten_frontier <- function(scenarios) {
 }
 
 write_report <- function(cchs, observed, sensitivity, targets, scenarios, simulations,
-                         conditional, witnesses, directions, checks, seed, repetitions, radius) {
+                         conditional, witnesses, directions, checks, seed, repetitions, radius, review) {
   empirical <- subset(observed$design, case == "acs_count")
   rate <- subset(observed$design, case == "acs_rate")
   roundtrip_csv(flatten_frontier(scenarios), "frontier.csv")
@@ -69,7 +69,7 @@ write_report <- function(cchs, observed, sensitivity, targets, scenarios, simula
            description = "The sign-reversed cancellation direction at the same overlap."),
       list(id = "independence-worst", label = "Worst for independence",
            description = "The direction that maximizes the error variance of the independence estimator.")),
-    scenarios = unname(scenarios),
+    scenarios = unname(scenarios), review = review,
     cchs = list(benchmark = cchs$published$aggregate, regionalSum = cchs$published$regional_sum,
                 areas = cchs$published$areas, gap = cchs$published$difference,
                 roundingTolerance = cchs$published$rounding_tolerance),

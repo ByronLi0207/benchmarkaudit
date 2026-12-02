@@ -3,7 +3,7 @@ NODE ?= node
 UV ?= uv
 .DEFAULT_GOAL := all
 .NOTPARALLEL:
-.PHONY: all runtime test validation verify-demo figures package check install
+.PHONY: all runtime test validation verify-demo figures package check install archive-check browser-check
 
 all: runtime test validation verify-demo figures
 
@@ -33,3 +33,9 @@ check: runtime
 
 install: runtime
 	$(R_SCRIPT) --vanilla tools/package.R install
+
+archive-check: runtime
+	$(R_SCRIPT) --vanilla tools/test-archive.R
+
+browser-check:
+	$(NODE) tools/test-chart.cjs

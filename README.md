@@ -4,17 +4,17 @@
 
 <sub>Figure 1. Analytic prior-predictive coverage of nominal 95% intervals for the provincial total along the cancellation direction. Markers at overlap 0.95 show simulated coverage.</sub>
 
-Benchmark Overlap Audit is an R package that measures how much precision a noisy survey benchmark adds when it shares sampling errors with regional estimates. For the provincial total in the British Columbia example at an overlap budget of *r* = 0.95, the independence model gives a **48.23%** reduction in posterior variance relative to the regional-only model, and the smallest reduction across updates with the true covariance supplied is **2.07%**. Run the example to compare coverage, interval width, and the coefficient on the benchmark when only the overlap budget is known.
+Benchmark Overlap Audit is an R package that measures how much precision a noisy survey benchmark adds when it shares sampling errors with regional estimates. In the synthetic overlap scenario (*r* = 0.95) scaled to British Columbia survey margins, the independence model gives a **48.23%** reduction in posterior variance relative to the regional-only model, and the smallest reduction across updates with the true covariance supplied is **2.07%**. Run the example to compare coverage, interval width, and the coefficient on the benchmark when only the overlap budget is known.
 
 ## Installation
 
-From a Git checkout, install the package into the project-local R library with the versions in [runtime.lock](runtime.lock).
+From a checkout or an extracted archive of this repository, install into the project-local R library with the versions in [runtime.lock](runtime.lock).
 
 ~~~sh
 make install
 ~~~
 
-The package uses base R. Its installer stages standard package metadata using the maintainer contact from the local Git authorship record. A source archive can supply the contact through `PACKAGE_MAINTAINER`. Load the installed package with `library(benchmarkaudit, lib.loc = ".build/library")`. The source example below runs directly from the checkout.
+The package uses base R. The installer stages standard package metadata using the project's Git authorship record when available. A local source archive uses a non-deliverable placeholder by default and supports an explicit `PACKAGE_MAINTAINER` override. Load the installed package with `library(benchmarkaudit, lib.loc = ".build/library")`. The example below also runs directly from the source tree.
 
 ## Usage
 
@@ -61,7 +61,7 @@ Correlated state-space benchmarking and Bayesian methods for uncertain external 
 
 ### British Columbia survey margins
 
-The published community-belonging count for adults in British Columbia and the sum of its published health service delivery area counts differ by **200 people**, within the count-rounding tolerance. Bootstrap interval widths supply approximate marginal sampling standard errors. The sensitivity analysis varies overlap and covariance direction using these marginal scales. [Published margin reconciliation](validation/published_margins.csv) · [Statistics Canada table](https://doi.org/10.25318/1310097201-eng)
+The published community-belonging count for adults in British Columbia and the sum of its published health service delivery area counts differ by **200 people**, within the count-rounding tolerance. If the areas form a complete partition and each estimate uses the same weights in every replicate, the unrounded provincial count equals the sum and its sampling-error overlap is exactly one. The public margins give approximate marginal standard errors from bootstrap interval widths and leave the joint replicate calculation unobserved. The overlap scenarios use those marginal scales with synthetic dependence. [Published margin reconciliation](validation/published_margins.csv) · [Statistics Canada table](https://doi.org/10.25318/1310097201-eng)
 
 At the default radius and cancellation direction, the aggregate comparison uses **50,000** matched draws. Full interval widths are in people. Monte Carlo standard errors are in percentage points.
 
@@ -77,13 +77,21 @@ The budget-only interval exceeds the independence interval's simulated coverage 
 
 ### Matched survey variance replicates
 
-The ACS Delaware count and **all 80** matched state replicates equal the county sums. The estimated overlap is **1**. The joint count update returns the regional posterior exactly. Treating the state estimate as independent gives **49.83%** less aggregate posterior variance. Keeping the cross-covariance fixed while diagonalizing the county covariance makes the implied overlap **0.97154**. At the common budget $r=0.95$, it moves the aggregate variance floor from **2.48%** to **7.42%** and the cancellation radius from **0.999995** to **1.038753**. These changes are consequences of changing the working design covariance. The release also gives a near-duplicate rate example with fixed reference weights and a measured replicate overlap of **0.999999879**. [Design covariance and additivity](validation/acs_design.csv) · [Covariance comparison](validation/acs_design_sensitivity.csv) · [Observed intervals](validation/acs_intervals.csv)
+The ACS Delaware count and **all 80** matched state replicates equal the county sums. The estimated overlap is **1**. The joint count update returns the regional posterior exactly. Treating the state estimate as independent gives **49.83%** less aggregate posterior variance. Keeping the cross-covariance fixed while diagonalizing the county covariance makes the implied overlap **0.97154**. At the common budget $r=0.95$, it moves the aggregate variance floor from **2.48%** to **7.42%** and the cancellation radius from **0.999995** to **1.038753**. These changes are consequences of changing the working design covariance. The state rate is exactly recoverable from the county numerators and denominators in each replicate. The near-duplicate rate example with overlap **0.999999879** results from freezing the shares at their published point values. [Design covariance and additivity](validation/acs_design.csv) · [Covariance comparison](validation/acs_design_sensitivity.csv) · [Observed intervals](validation/acs_intervals.csv)
+
+A partial-partition experiment removes Kent County, selected by the smallest published denominator. The state count then adds information relative to the available county inputs, with design overlap **0.912**. The known-covariance update reduces Kent's prior-predictive posterior variance by **98.23%** relative to using the other counties alone. State minus retained counts algebraically recovers the withheld direct count. For the retained counties' combined target, the variance reduction is only **0.022%**. The output records the independently checked full-conditioning results. [Partial-partition check](validation/review_acs_partial.csv)
+
+### Estimator comparisons and covariance misspecification
+
+The full-affine comparison can also change the regional coefficients. In the default aggregate scenario it reduces the budget-only interval width from **111,107** to **110,708 people**. With common area-error correlation **0.20**, half the default prior SD, and the default overlap budget, the benchmark-only Bayesian interval saves **31.27%** of regional-model width. The one-coefficient interval saves **24.66%**. The comparison evaluates all methods on matched draws and checks the affine optimizer against a feasible covariance lower bound. [Method comparisons](validation/review_comparisons.csv) · [Optimizer certificates](validation/review_affine_certificates.csv)
+
+With the default aggregate prior and true area-error correlation **0.20**, evaluating the restricted interval fit with diagonal error covariance gives **81.32%** analytic coverage along the specified direction. The coverage guarantee is tied to the covariance family used in the fit. [Covariance stress results](validation/review_covariance_stress.csv)
 
 ### Numerical and coverage checks
 
 The unit tests cover independent block conditioning, the trust-region solution against a two-dimensional search, invalid covariance inputs, exact repeats, near-repeats, and noiseless observations. The study checks the analytic coverage formula against matched simulations and verifies that the reported witness attains the variance floor. A fixed-truth stress case with a large shift in one area gives that area's budget-only interval **81.56%** analytic coverage. The prior-predictive guarantee averages over latent targets and can differ from this fixed-truth coverage. [Numerical checks](validation/checks.txt) · [Fixed-truth results](validation/conditional_stress.csv) · [Explorer parity checks](validation/demo_checks.txt)
 
-Run `make check` to run the standard R package checks. The [companion figure](validation/cover.png) compares the claimed variance reduction and the known-covariance floor at the default budget.
+Run `make check` for standard R package checks, `make archive-check` for the archive install and check regression, and `make browser-check` for the rendered chart at both viewport sizes. The [companion figure](validation/cover.png) compares the claimed variance reduction and the known-covariance floor at the default budget.
 
 ## Limitations
 

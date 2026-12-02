@@ -43,9 +43,9 @@ def coverage_figure(frontier, simulations, area_count):
     nominal = float(known["analytic_coverage"])
     radius = float(independent["radius"])
     fig, ax = new_figure(
-        f"Treating the benchmark as independent cut coverage to {percent(p_ind)}.",
-        f"Coverage of nominal {percent(nominal, 0)} intervals along the cancellation direction "
-        f"for a provincial total, using CCHS margins from {area_count} areas",
+        f"Under independence, {percent(p_ind)} of simulated intervals covered the total.",
+        f"Nominal {percent(nominal, 0)} intervals at synthetic overlap r = {radius:.2f} "
+        f"along the cancellation direction, using CCHS margins from {area_count} areas",
         height_px=990,
         title_chars=43,
         subtitle_chars=85,
@@ -92,8 +92,8 @@ def coverage_figure(frontier, simulations, area_count):
                   color=COLORS["dek"], labelpad=10)
     finish(
         fig,
-        note=(f"Lines are analytic. Dots show {int(independent['repetitions']):,} prior-predictive "
-              f"draws at r = {radius:.2f} (seed {independent['seed']})."),
+        note=(f"Lines are analytic. Dots show coverage in {int(independent['repetitions']):,} "
+              f"prior-predictive draws (seed {independent['seed']})."),
         source="validation/frontier.csv, simulation.csv, and published_margins.csv.",
         credit=CREDIT,
         path=VALIDATION / "hero.png",
@@ -106,7 +106,7 @@ def variance_cover(frontier, area_count):
     floor = float(selected["guaranteed_gain"])
     radius = float(selected["radius"])
     fig, ax = new_figure(
-        f"The variance gain could be {percent(floor)}, versus {percent(independent)} under independence.",
+        f"At r ≤ {radius:.2f}, the minimum gain is {percent(floor)}, versus {percent(independent)} under independence.",
         f"Percent reduction from the regional-only posterior variance for a provincial total "
         f"modeled with CCHS margins from {area_count} areas",
         title_chars=44,
@@ -125,7 +125,7 @@ def variance_cover(frontier, area_count):
         bars, labels=[percent(independent), percent(floor)], padding=7,
         fontsize=15, color=COLORS["ink"], family=SANS,
     )
-    ax.set_yticks(positions, ["Assumed independence", "Minimum with known covariance"])
+    ax.set_yticks(positions, ["Independence claim", "Minimum over budget"])
     ax.tick_params(axis="y", labelsize=12.5, pad=12, labelcolor=COLORS["ink"])
     ax.set_xticks([k / 10 for k in range(round(x_upper * 10))])
     ax.xaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
@@ -135,7 +135,7 @@ def variance_cover(frontier, area_count):
                   fontsize=11.5, labelpad=9)
     finish(
         fig,
-        note=f"The minimum ranges over covariances with sampling-error overlap r ≤ {radius:.2f}.",
+        note="The minimum compares joint updates using the correct covariance throughout the budget.",
         source="validation/frontier.csv and published_margins.csv.",
         credit=CREDIT,
         path=VALIDATION / "cover.png",

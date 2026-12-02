@@ -53,6 +53,13 @@ read_acs <- function() {
   stopifnot(all(count_gaps == 0), all(universe_gaps == 0),
             counts$estimate[1] == sum(counts$estimate[-1]),
             universe$estimate[1] == sum(universe$estimate[-1]))
+  # With each replicate's own denominators, the state rate is reconstructed
+  # from the local totals, including both components of the ratio.
+  state_rates <- 100 * count_reps[1L, ] / universe_reps[1L, ]
+  recombined <- 100 * colSums(count_reps[-1L, , drop = FALSE]) /
+    colSums(universe_reps[-1L, , drop = FALSE])
+  maximum_rate_reconstruction_gap <- max(abs(state_rates - recombined))
+  stopifnot(maximum_rate_reconstruction_gap == 0)
   cov_of_release <- function(x, reps) factor * tcrossprod(sweep(reps, 1L, x, "-"))
   all_reps <- as.matrix(records[, rep_cols])
   # The publisher uses a rounded 90% multiplier when producing the count MOEs.
@@ -83,17 +90,31 @@ read_acs <- function() {
                           count_prior(universe$estimate[-1] / 1000, .12, .02, .04))
   count_case$additive_gap <- (counts$estimate[1L] - sum(counts$estimate[-1L])) / 1000
   count_case$max_replicate_gap <- max(abs(count_gaps)) / 1000
+  # The exact integer additivity checks establish the deterministic relation.
+  # Encode it once instead of retaining separately rounded cross-products.
+  count_case$c <- drop(count_case$D %*% count_case$w)
+  count_case$s <- sqrt(sum(count_case$w * count_case$c))
+  count_case$design_overlap <- 1
+  count_case$diagonal_overlap <- sqrt(sum(count_case$c^2 / diag(count_case$D))) / count_case$s
+  count_case$maximum_rate_reconstruction_gap <- NA_real_
   rate_case <- construct("acs_rate", "percentage points", 1,
                          100 * counts$estimate / universe$estimate,
                          100 * count_reps / universe_reps,
                          universe$estimate[-1] / universe$estimate[1],
                          count_prior(rep(100, n), .12, .02, .04))
+  rate_case$maximum_rate_reconstruction_gap <- maximum_rate_reconstruction_gap
   list(counts = count_case, rates = rate_case)
 }
 
 design_factor <- function(D) t(chol(D))
+encoded_radius <- function(radius) {
+  # Preserve the unit-radius scenario to working precision while preventing
+  # matrix multiplication from rounding the generated covariance outside the ball.
+  if (radius == 1) 1 - 8 * .Machine$double.eps else radius
+}
+
 covariance_at <- function(design, direction, radius) {
-  design$s * radius * drop(design_factor(design$D) %*% direction)
+  design$s * encoded_radius(radius) * drop(design_factor(design$D) %*% direction)
 }
 
 local_fit <- function(design) {

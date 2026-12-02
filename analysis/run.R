@@ -1,6 +1,7 @@
 # Run from the repository root. Frozen inputs make the full validation offline.
 for (file in sort(list.files("R", pattern = "[.]R$", full.names = TRUE))) source(file)
-for (file in c("designs.R", "simulation.R", "cases.R", "report.R")) {
+for (file in c("designs.R", "simulation.R", "cases.R", "report.R",
+               "review_acs.R", "review_comparisons.R")) {
   source(file.path("analysis", file))
 }
 
@@ -128,7 +129,12 @@ checks <- c(
   sprintf("Maximum fixed-truth analytic-versus-simulated coverage gap: %.6g", max(stress_errors)),
   "All independent references, witnesses, monotonicity and calibration assertions passed."
 )
+review_acs <- run_review_acs(acs$counts)
+withheld <- subset(review_acs, target == "withheld_county")
+review <- run_review_comparisons(cchs, seed = seed + 2L, repetitions = repetitions)
+review$partialPartition <- list(county = withheld$withheld_county, overlap = withheld$design_overlap,
+                                varianceGain = withheld$known_covariance_gain)
 write_report(cchs, observed, sensitivity, unname(summaries), scenarios, simulations,
              conditional, do.call(rbind, witness_rows), do.call(rbind, direction_rows),
-             checks, seed, repetitions, default_radius)
+             checks, seed, repetitions, default_radius, review)
 cat(checks, sep = "\n")

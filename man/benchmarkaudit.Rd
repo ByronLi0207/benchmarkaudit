@@ -51,16 +51,26 @@ The model treats the prior mean and covariance and the sampling covariance
 inputs as fixed. Sampling errors are jointly Gaussian and independent of the
 latent local quantities. Each sampling error has mean zero.
 
+Provide inputs in the same area order. If area names are supplied on vectors
+or covariance matrix axes, they must be unique, nonempty, and in the same
+order across all named inputs. Unnamed inputs retain their positional
+interpretation. Returned area vectors and matrices carry the resolved names.
+A QR factorization of stacked precision roots is used for the local fit.
+Target variances are evaluated from the resulting posterior factor.
+
 For \code{update_benchmark()}, an exact duplicate exists when the benchmark
 shares the observed weighted sum of local estimates deterministically.
 That update preserves the local posterior and rejects an observed benchmark
 inconsistent with the duplicate model. Other singular joint sampling
 covariances can yield an exact linear observation after removing the part of
-the benchmark error that the local errors predict. A whitened overlap that
-exceeds one solely within a Cholesky-roundoff allowance is treated as having
-zero innovation noise. The allowance scales with the triangular factor's
-condition estimate, with a cap of the square root of machine precision.
-An overlap below one retains its positive innovation noise.
+the benchmark error that the local errors predict. The sampling Schur
+complement is computed on the benchmark scale. Diagonal designs use
+coordinatewise variances, and a negative complement is rejected except for an
+exact weight-sum covariance identity at the canonical marginal standard error.
+For a correlated design, a negative complement within a capped componentwise
+roundoff bound from the triangular solve is treated as zero. A positive
+complement remains positive whenever the benchmark covariance inputs differ
+from the exact weight-sum identity.
 
 \code{benchmark_audit()} takes the smallest fractional posterior variance gain
 over the admissible sampling cross-covariances. Each posterior in this
@@ -68,7 +78,10 @@ comparison conditions using the corresponding cross-covariance. The variance
 baseline comes from the local posterior. The minimum cancellation radius may
 exceed one, in which case its algebraic witness is outside the joint
 positive-semidefinite set. The diagnostic is independent of the observed
-benchmark value.
+benchmark value. The single-area case uses an analytic minimizer. For multiple
+areas the relative-scale trust-region search uses independence as an admissible
+reference point. A reported unit-radius witness can be rounded inward where
+needed to preserve numerical feasibility.
 
 \code{robust_interval()} uses the bound without knowing the actual
 cross-covariance. It minimizes worst-case error variance within the family
@@ -83,7 +96,8 @@ The benchmark weight is zero at and above the minimum cancellation radius.
 \code{fit_local()} returns an object of class \code{benchmarkaudit_local}
 with \code{y}, \code{prior_mean}, \code{prior_cov}, \code{design_cov},
 posterior \code{mean} and \code{cov}, and local update matrix \code{gain}.
-Additional entries cache Cholesky factors.
+Additional entries cache matrix factorizations. The benchmark functions can
+also use saved fits from earlier versions by rebuilding the factorizations.
 
 \code{update_benchmark()} returns posterior \code{mean} and \code{cov},
 the residualized \code{innovation} and its \code{innovation_variance},

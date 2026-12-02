@@ -206,9 +206,18 @@
     const alignRight = row.r > 0.78;
     const labelX = selectedX + (alignRight ? -9 : 9);
     const labelValue = coverageMode ? independentCoverage(row) : floorGain(row);
-    layers.push(makeSvg("text", {x: labelX, y: py(labelValue) - 9, "text-anchor": alignRight ? "end" : "start",
-      class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"}, pct(labelValue)));
-    chart.replaceChildren(description, ...layers);
+    const pointY = py(labelValue);
+    const label = makeSvg("text", {x: labelX, y: pointY - 9, "text-anchor": alignRight ? "end" : "start",
+      class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"}, pct(labelValue));
+    chart.replaceChildren(description, ...layers, label);
+
+    // Measure the rendered glyphs so the label and its halo stay inside the viewBox.
+    const inset = 4;
+    if (label.getBBox().y < inset) label.setAttribute("y", pointY + 17);
+    const box = label.getBBox();
+    const dx = Math.max(inset - box.x, Math.min(0, width - inset - box.x - box.width));
+    const dy = Math.max(inset - box.y, Math.min(0, height - inset - box.y - box.height));
+    if (dx || dy) label.setAttribute("transform", "translate(" + dx + " " + dy + ")");
   }
 
   function renderFigureText(row, direction, comparator) {
@@ -219,9 +228,11 @@
       ? "The independence interval covers " + pct(independentCoverage(row)) + " at r = " + radius + "."
       : "The minimum gain with known covariance is " + pct(floorGain(row)) + " at r = " + radius + ".";
     fill("coverage-title", title);
-    fill("direction-note", coverageMode ? "Analytic coverage for nominal " + pct(nominal, 0) + " intervals. " +
-      direction.description : "Fraction of the regional-only posterior variance saved. " +
-      "The minimum varies covariance direction and magnitude within each budget.");
+    fill("direction-note", coverageMode
+      ? "Analytic coverage of nominal " + pct(nominal, 0) + " intervals in a synthetic covariance scenario. " +
+        direction.description
+      : "Fraction of the regional-only posterior variance saved. " +
+        "The minimum varies covariance direction and magnitude within each budget.");
     const otherDirection = alt ? directions.get(alt.direction).label.toLowerCase() : "";
     const result = coverageMode
       ? "With known covariance, coverage is " + pct(oracleCoverage(row)) +
@@ -329,11 +340,7 @@
   }
 
   function renderArticleSummary(defaultRow) {
-    fill("intro-nominal", pct(nominal, 0));
-    fill("intro-coverage", pct(independentCoverage(defaultRow)));
     fill("intro-radius", decimal(defaultRow.r, 2));
-    fill("intro-claim", pct(independentGain(defaultRow)));
-    fill("intro-floor", pct(floorGain(defaultRow)));
     const allIntervals = data.scenarios.flatMap((scenario) => Object.values(scenario.intervals));
     const simulated = allIntervals.filter((interval) => finite(interval.simCoverage));
     const maxDiff = Math.max(...simulated.map((interval) =>
@@ -341,6 +348,17 @@
     fill("validation-results", "The browser data matched " + number(allIntervals.length) +
       " analytic rows and " + number(simulated.length) + " simulated rows. The largest absolute simulated-versus-analytic " +
       "coverage difference was " + (100 * maxDiff).toFixed(3) + " percentage points.");
+    const review = data.review;
+    const partial = review.partialPartition;
+    fill("affine-review", "In the default provincial scenario, the budget-only interval spans " +
+      number(review.restrictedWidth) + " people. Allowing all regional coefficients to vary gives a full-affine interval spanning " +
+      number(review.affineWidth) + " people at the same worst-case coverage.");
+    fill("partial-partition-review", "With " + partial.county + " withheld, the state count has design overlap " +
+      decimal(partial.overlap) + " with the remaining counties. Subtracting those counties from the state count recovers the withheld direct count. Adding the state count reduces its posterior variance by " +
+      pct(partial.varianceGain) + " relative to using the retained counties alone.");
+    fill("covariance-stress-review", "For the provincial total, fitting a diagonal design covariance when the true area-error correlation is " +
+      decimal(review.areaErrorCorrelation, 2) + " gives " + pct(review.wrongCovarianceCoverage) +
+      " coverage along the specified cancellation direction.");
   }
 
   targetControl.addEventListener("change", () => {

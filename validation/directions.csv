@@ -1,5 +1,5 @@
 "target","direction","area","whitened_direction_component"
-"total","cancellation","East Kootenay",0.08741166683969
+"total","cancellation","East Kootenay",0.0874116668396901
 "total","cancellation","Kootenay-Boundary",0.0898559056701151
 "total","cancellation","Okanagan",0.257922790520598
 "total","cancellation","Thompson/Cariboo",0.164632909788721
@@ -8,14 +8,14 @@
 "total","cancellation","Fraser South",0.552393393533222
 "total","cancellation","Richmond",0.172767786393942
 "total","cancellation","Vancouver",0.427889011552858
-"total","cancellation","North Shore/Coast Garibaldi",0.193832162893935
+"total","cancellation","North Shore/Coast Garibaldi",0.193832162893936
 "total","cancellation","South Vancouver Island",0.253879291763196
 "total","cancellation","Central Vancouver Island",0.18959914077826
 "total","cancellation","North Vancouver Island",0.10686934337942
 "total","cancellation","Northwest",0.0792491911786289
 "total","cancellation","Northern Interior",0.118894997581437
 "total","cancellation","Northeast",0.0775066147748072
-"total","opposite","East Kootenay",-0.08741166683969
+"total","opposite","East Kootenay",-0.0874116668396901
 "total","opposite","Kootenay-Boundary",-0.0898559056701151
 "total","opposite","Okanagan",-0.257922790520598
 "total","opposite","Thompson/Cariboo",-0.164632909788721
@@ -24,7 +24,7 @@
 "total","opposite","Fraser South",-0.552393393533222
 "total","opposite","Richmond",-0.172767786393942
 "total","opposite","Vancouver",-0.427889011552858
-"total","opposite","North Shore/Coast Garibaldi",-0.193832162893935
+"total","opposite","North Shore/Coast Garibaldi",-0.193832162893936
 "total","opposite","South Vancouver Island",-0.253879291763196
 "total","opposite","Central Vancouver Island",-0.18959914077826
 "total","opposite","North Vancouver Island",-0.10686934337942
@@ -49,33 +49,33 @@
 "total","independence-worst","Northeast",0.0775066147748081
 "area","cancellation","East Kootenay",0.0105389227708667
 "area","cancellation","Kootenay-Boundary",0.0111238485157481
-"area","cancellation","Okanagan",0.00943015832977698
-"area","cancellation","Thompson/Cariboo",0.00975173948310464
-"area","cancellation","Fraser East",0.00957361937577911
-"area","cancellation","Fraser North",0.0081115069475348
+"area","cancellation","Okanagan",0.00943015832977694
+"area","cancellation","Thompson/Cariboo",0.00975173948310466
+"area","cancellation","Fraser East",0.0095736193757791
+"area","cancellation","Fraser North",0.00811150694753481
 "area","cancellation","Fraser South",0.999257530300148
 "area","cancellation","Richmond",0.01017137836839
-"area","cancellation","Vancouver",0.00873439150329351
+"area","cancellation","Vancouver",0.00873439150329353
 "area","cancellation","North Shore/Coast Garibaldi",0.00898860823810129
 "area","cancellation","South Vancouver Island",0.00863547987925453
-"area","cancellation","Central Vancouver Island",0.0090513045048191
-"area","cancellation","North Vancouver Island",0.00983947934126173
+"area","cancellation","Central Vancouver Island",0.00905130450481911
+"area","cancellation","North Vancouver Island",0.00983947934126175
 "area","cancellation","Northwest",0.0119788386456923
 "area","cancellation","Northern Interior",0.0105937096348342
 "area","cancellation","Northeast",0.0117698915786002
 "area","opposite","East Kootenay",-0.0105389227708667
 "area","opposite","Kootenay-Boundary",-0.0111238485157481
-"area","opposite","Okanagan",-0.00943015832977698
-"area","opposite","Thompson/Cariboo",-0.00975173948310464
-"area","opposite","Fraser East",-0.00957361937577911
-"area","opposite","Fraser North",-0.0081115069475348
+"area","opposite","Okanagan",-0.00943015832977694
+"area","opposite","Thompson/Cariboo",-0.00975173948310466
+"area","opposite","Fraser East",-0.0095736193757791
+"area","opposite","Fraser North",-0.00811150694753481
 "area","opposite","Fraser South",-0.999257530300148
 "area","opposite","Richmond",-0.01017137836839
-"area","opposite","Vancouver",-0.00873439150329351
+"area","opposite","Vancouver",-0.00873439150329353
 "area","opposite","North Shore/Coast Garibaldi",-0.00898860823810129
 "area","opposite","South Vancouver Island",-0.00863547987925453
-"area","opposite","Central Vancouver Island",-0.0090513045048191
-"area","opposite","North Vancouver Island",-0.00983947934126173
+"area","opposite","Central Vancouver Island",-0.00905130450481911
+"area","opposite","North Vancouver Island",-0.00983947934126175
 "area","opposite","Northwest",-0.0119788386456923
 "area","opposite","Northern Interior",-0.0105937096348342
 "area","opposite","Northeast",-0.0117698915786002

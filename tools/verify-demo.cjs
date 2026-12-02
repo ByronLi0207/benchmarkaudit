@@ -91,11 +91,25 @@ compare(data.cchs.roundingTolerance, margin.rounding_tolerance, "CCHS rounding t
 const acs = readGeneratedTable("validation/acs_design.csv").find(row => row.case === "acs_count");
 compare(data.acs.overlap, acs.overlap, "ACS design overlap");
 compare(data.acs.diagonalOverlap, acs.overlap_if_only_D_diagonalized, "ACS recomputed overlap");
+const widths = readGeneratedTable("validation/review_comparisons.csv")
+  .filter(row => row.scenario === "default" && row.target === "total");
+compare(data.review.restrictedWidth, widths.find(row => row.method === "restricted").width_people, "Restricted width");
+compare(data.review.affineWidth, widths.find(row => row.method === "full_affine").width_people, "Full-affine width");
+const stressed = readGeneratedTable("validation/review_covariance_stress.csv").find(row =>
+  row.target === "total" && row.method === "restricted" && row.truth === "prior_predictive" &&
+  Number(row.working_area_error_correlation) === 0);
+compare(data.review.wrongCovarianceCoverage, stressed.analytic_coverage, "Coverage under covariance misspecification");
+compare(data.review.areaErrorCorrelation, stressed.true_area_error_correlation, "True area-error correlation");
+const withheld = readGeneratedTable("validation/review_acs_partial.csv").find(row => row.target === "withheld_county");
+assert.equal(data.review.partialPartition.county, withheld.withheld_county);
+compare(data.review.partialPartition.overlap, withheld.design_overlap, "ACS partial-partition overlap");
+compare(data.review.partialPartition.varianceGain, withheld.known_covariance_gain, "ACS partial-partition gain");
 const message = [
   "Static explorer parity checks passed.",
   frontier.length + " target, direction, radius and interval-method rows matched the R analysis.",
   simulation.length + " simulation rows matched coverage, Monte Carlo errors, seed and replications.",
   "Published CCHS margins and ACS replicate-overlap values matched their validation tables.",
+  "Full-affine widths, covariance misspecification and ACS partial-partition summaries matched their validation tables.",
   "The page selects precomputed model output. It does not fit a separate estimator in the browser.",
 ].join("\n") + "\n";
 fs.writeFileSync("validation/demo_checks.txt", message);

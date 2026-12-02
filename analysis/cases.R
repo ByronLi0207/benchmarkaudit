@@ -19,6 +19,8 @@ summarize_acs <- function(designs) {
       max_absolute_area_correlation = data$max_area_correlation,
       point_aggregation_gap = data$additive_gap * data$unit_multiplier,
       max_replicate_aggregation_gap = data$max_replicate_gap * data$unit_multiplier,
+      max_rate_reconstruction_gap_with_replicate_denominators_pp =
+        data$maximum_rate_reconstruction_gap,
       joint_min_eigenvalue = data$joint_min_eigenvalue * data$unit_multiplier^2,
       exact_duplicate = actual$duplicate)
     error <- rbind(cbind(data$D, data$c), c(data$c, data$s^2)) * data$unit_multiplier^2

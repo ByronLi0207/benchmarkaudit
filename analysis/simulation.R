@@ -87,6 +87,7 @@ simulate_draws <- function(data, n) {
 }
 
 simulation_indicators <- function(data, target, specs, draws, direction, radius, theta_fixed = NULL) {
+  radius <- encoded_radius(radius)
   noise_b <- data$s * (radius * drop(crossprod(direction, draws$white)) +
                           sqrt(max(0, (1 - radius) * (1 + radius))) * draws$fresh)
   noise_y <- design_factor(data$D) %*% draws$white

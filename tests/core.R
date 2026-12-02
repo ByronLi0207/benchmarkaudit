@@ -229,6 +229,152 @@ check("the robust weight switches to zero at the sharp oracle threshold", functi
   close_enough(inactive$sd^2, dot(t, V %*% t))
 })
 
+check("scalar gain floors remain sharp near the unit-overlap singularity", function() {
+  fit <- fit_local(0, 0, matrix(1), matrix(1))
+  for (pair in list(c(1 + 1e-14, 1), c(1, 1 - 1e-13))) {
+    w <- pair[1]
+    s <- pair[2]
+    audit <- benchmark_audit(fit, w, s, 1, 1)
+    exact <- ((w - s) * (w + s)) / (w^2 + s^2)
+    stopifnot(audit$guaranteed_gain > 0, audit$guaranteed_gain <= audit$independent_gain)
+    stopifnot(abs(audit$guaranteed_gain / exact - 1) < 1e-10)
+    stopifnot(abs(audit$worst_cross_cov / (s * (s / w)) - 1) < 1e-14)
+  }
+})
+
+check("local square-root covariance preserves tiny positive contrasts", function() {
+  h <- 2^-22
+  M <- function(a) matrix(c(1, 1 + a, 1 + a, (1 + a)^2 + h^2), 2)
+  fit <- fit_local(c(0, 0), c(0, 0), M(h), M(-h))
+  target <- c(-1, 1)
+  tiny <- h^2 / 2
+  stopifnot(abs(dot(target, fit$cov %*% target) / tiny - 1) < 0.005)
+  stopifnot(abs(benchmark_audit(fit, c(1, 1), 1, target, .5)$local_variance / tiny - 1) < 1e-5)
+
+  epsilon <- 2^-55
+  spare <- 2^-50
+  b <- 5 / 16
+  a <- b^2
+  prior <- diag(c(1, epsilon))
+  design <- matrix(c(a, b, b, 1 + spare), 2)
+  fit <- fit_local(1:2, c(0, 0), prior, design)
+  exact <- (a * (epsilon + spare) + 2 * b * epsilon +
+            epsilon * (1 + (1 + a) * spare)) /
+    (1 + (1 + a) * (epsilon + spare))
+  stopifnot(abs(sum(fit$cov) / exact - 1) < 1e-3)
+})
+
+check("symmetrization preserves integer and subnormal covariance inputs", function() {
+  fit <- fit_local(1, 0, matrix(1), matrix(1200000000L))
+  close_enough(fit$cov[1, 1], 1200000000 / 1200000001)
+  tiny <- .Machine$double.xmin * .Machine$double.eps
+  fit <- fit_local(1, 0, matrix(1), matrix(tiny))
+  stopifnot(fit$cov[1, 1] == tiny)
+})
+
+check("representably positive innovation noise is not a deterministic duplicate", function() {
+  fit <- fit_local(2, 0, matrix(1), matrix(1))
+  for (s in c(1 + .Machine$double.eps, 1 + 1e-15)) {
+    exact <- (s - 1) * (s + 1)
+    observed <- 2 + sqrt(exact)
+    result <- update_benchmark(fit, observed, 1, s, 1)
+    stopifnot(!result$duplicate, abs(result$innovation_variance / exact - 1) < 1e-14)
+    close_enough(result$mean, fit$mean)
+    close_enough(result$cov, fit$cov)
+  }
+})
+
+check("the exact 15-8-17 Schur boundary yields the tiny noiseless loading", function() {
+  fit <- fit_local(c(0, 0), c(0, 0), diag(2), diag(2))
+  delta <- 2^-24
+  cross <- c(15, 8)
+  result <- update_benchmark(fit, delta, cross + c(delta, 0), 17, cross)
+  stopifnot(!result$duplicate, result$overlap == 1, abs(result$cov[1, 1]) < 1e-28)
+  close_enough(result$mean[1], 1)
+})
+
+check("a distinguishably negative Schur complement is rejected at mixed scales", function() {
+  fit <- fit_local(c(0, 0), c(0, 0), diag(2), diag(c(1, 2^-40)))
+  has_error(update_benchmark(fit, 1, c(1, 1), 1, c(0, 2^-20 * (1 + 2^-30))),
+            "cross_cov")
+  fit <- fit_local(1, 0, matrix(1), matrix(1))
+  has_error(update_benchmark(fit, 1, 1, 1 - .Machine$double.eps / 2, 1), "cross_cov")
+})
+
+check("named inputs enforce one area order and retain output names", function() {
+  labels <- c("A", "B")
+  named_y <- setNames(y, labels)
+  named_mu <- setNames(mu, labels)
+  named_D <- D
+  dimnames(named_D) <- list(labels, labels)
+  fit <- fit_local(named_y, named_mu, T, named_D)
+  stopifnot(identical(names(fit$mean), labels),
+            identical(dimnames(fit$cov), list(labels, labels)),
+            identical(dimnames(fit$gain), list(labels, labels)))
+  aligned <- update_benchmark(fit, z, setNames(w, labels), s, setNames(c(0, 0), labels))
+  stopifnot(identical(names(aligned$mean), labels),
+            identical(dimnames(aligned$cov), list(labels, labels)))
+  has_error(fit_local(named_y, rev(named_mu), T, named_D), "area names")
+  wrong_D <- named_D[, 2:1]
+  has_error(fit_local(named_y, named_mu, T, wrong_D), "area names")
+  has_error(update_benchmark(fit, z, setNames(w, rev(labels)), s, c(0, 0)), "area names")
+  has_error(update_benchmark(fit, z, w, s, setNames(c(0, 0), rev(labels))), "area names")
+  has_error(benchmark_audit(fit, w, s, setNames(t, rev(labels)), .5), "area names")
+  has_error(fit_local(setNames(y, c("A", "A")), mu, T, D), "area names")
+  result <- benchmark_audit(fit, w, s, t, .5)
+  stopifnot(identical(names(result$worst_cross_cov), labels),
+            identical(names(result$zero_gain_witness), labels))
+})
+
+check("scalar fractional gain is invariant to nonzero target scaling", function() {
+  fit <- fit_local(0, 0, matrix(2), matrix(3))
+  for (radius in c(0.3, 1)) {
+    unit <- benchmark_audit(fit, 2, 1, 1, radius)
+    scaled <- benchmark_audit(fit, 2, 1, -7, radius)
+    close_enough(unit$guaranteed_gain, scaled$guaranteed_gain)
+    close_enough(unit$worst_cross_cov, scaled$worst_cross_cov)
+  }
+})
+
+check("unit-radius diagonal witnesses are representably feasible", function() {
+  design <- diag(c(.02, .12))
+  prior <- matrix(c(2, .4, .4, 1.4), 2)
+  fit <- fit_local(c(0, 0), c(0, 0), prior, design)
+  weights <- c(.7, -1)
+  target <- c(1, 1)
+  audit <- benchmark_audit(fit, weights, .1, target, 1)
+  updated <- update_benchmark(fit, 0, weights, .1, audit$worst_cross_cov)
+  achieved <- 1 - dot(target, updated$cov %*% target) / audit$local_variance
+  close_enough(achieved, audit$guaranteed_gain)
+})
+
+check("the multivariate audit resolves a nearly singular scalar subproblem", function() {
+  fit <- fit_local(c(0, 0), c(0, 0), diag(2), diag(2))
+  for (pair in list(c(1 + 1e-14, 1), c(1, 1 - 1e-13))) {
+    w <- pair[1]
+    s <- pair[2]
+    audit <- benchmark_audit(fit, c(w, 0), s, c(1, 0), 1)
+    exact <- ((w - s) * (w + s)) / (w^2 + s^2)
+    stopifnot(audit$guaranteed_gain > 0, audit$guaranteed_gain <= audit$independent_gain)
+    stopifnot(abs(audit$guaranteed_gain / exact - 1) < 0.01)
+  }
+})
+
+check("older saved fits are usable by all benchmark functions", function() {
+  fit <- fit_local(y, mu, T, D)
+  gain <- T %*% solve(T + D)
+  legacy <- structure(list(y = y, prior_mean = mu, prior_cov = T, design_cov = D,
+                           mean = drop(mu + gain %*% (y - mu)), cov = gain %*% D,
+                           gain = gain, design_factor = chol(D), sum_factor = chol(T + D)),
+                      class = "benchmarkaudit_local")
+  legacy <- unserialize(serialize(legacy, NULL))
+  stopifnot(identical(update_benchmark(legacy, z, w, s, c(0, 0)),
+                      update_benchmark(fit, z, w, s, c(0, 0))),
+            identical(benchmark_audit(legacy, w, s, t, .5), benchmark_audit(fit, w, s, t, .5)),
+            identical(robust_interval(legacy, z, w, s, t, .5),
+                      robust_interval(fit, z, w, s, t, .5)))
+})
+
 if (length(failures)) {
   stop(length(failures), " failed check(s): ", paste(failures, collapse = "; "), call. = FALSE)
 }

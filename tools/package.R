@@ -18,16 +18,18 @@ main <- function() {
     if (is.null(attr(out, "status")) && length(out) == 1L) out else ""
   }
   contact <- Sys.getenv("PACKAGE_MAINTAINER")
-  if (!nzchar(contact)) {
+  if (!nzchar(contact) && file.exists(file.path(root, ".git")) && nzchar(Sys.which("git"))) {
     contact <- git_value(c("log", "-1", "--format=%ae", shQuote("--author=^ByronLi0207 ")))
+    if (!nzchar(contact) &&
+        identical(git_value(c("config", "--local", "--get", "user.name")), "ByronLi0207")) {
+      contact <- git_value(c("config", "--local", "--get", "user.email"))
+    }
   }
-  if (!nzchar(contact) &&
-      identical(git_value(c("config", "--local", "--get", "user.name")), "ByronLi0207")) {
-    contact <- git_value(c("config", "--local", "--get", "user.email"))
-  }
+  # R requires a syntactically valid field even for a local archive build.
+  # The reserved domain supplies non-deliverable metadata for that case.
+  if (!nzchar(contact)) contact <- paste("archive-build", "example.invalid", sep = "@")
   if (!grepl("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]+$", contact)) {
-    stop("Set PACKAGE_MAINTAINER to a valid maintainer contact to build a package from an archive.",
-         call. = FALSE)
+    stop("PACKAGE_MAINTAINER or the repository author contact has invalid syntax.", call. = FALSE)
   }
   description <- readLines(file.path(root, "DESCRIPTION.in"))
   writeLines(sub("@MAINTAINER@", contact, description, fixed = TRUE),
