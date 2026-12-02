@@ -7,25 +7,30 @@ main <- function() {
   dir.create(archive)
   on.exit(unlink(archive, recursive = TRUE), add = TRUE)
 
-  files <- c("R", "man", "tests", "inst", "tools", "DESCRIPTION.in", "NAMESPACE",
-             "Makefile", "runtime.lock")
+  files <- c("R", "man", "tests", "inst", "tools", "DESCRIPTION", "NAMESPACE",
+             ".Rbuildignore", "LICENSE", "LICENCE", "Makefile", "runtime.lock")
   stopifnot(all(file.copy(file.path(root, files), archive, recursive = TRUE)))
   setwd(archive)
   on.exit(setwd(root), add = TRUE)
   Sys.unsetenv("PACKAGE_MAINTAINER")
-  Sys.setenv(GIT_CEILING_DIRECTORIES = storage)
-  status <- suppressWarnings(system2("git", c("rev-parse", "--show-toplevel"),
-                                     stdout = TRUE, stderr = TRUE))
-  stopifnot(!is.null(attr(status, "status")))
-  for (target in c("check", "install")) {
-    output <- suppressWarnings(system2("make", target, stdout = TRUE, stderr = TRUE))
+  stopifnot(!file.exists(".git"))
+  expect_success <- function(command, args, label) {
+    output <- suppressWarnings(system2(command, args, stdout = TRUE, stderr = TRUE))
     if (!is.null(attr(output, "status"))) {
       cat(output, sep = "\n")
-      stop(sprintf("Archive regression: make %s failed without checkout metadata.", target),
-           call. = FALSE)
+      stop(sprintf("Archive regression: %s failed without checkout metadata.", label), call. = FALSE)
     }
-    cat(sprintf("PASS archive make %s without maintainer overrides.\n", target))
+    cat(sprintf("PASS archive %s without maintainer overrides.\n", label))
   }
+  dir.create(".build")
+  expect_success(file.path(R.home("bin"), "R"), c("CMD", "INSTALL", "-l", ".build", "."),
+                 "R CMD INSTALL")
+  loadNamespace("benchmarkaudit", lib.loc = ".build")
+  fit_from_source <- getExportedValue("benchmarkaudit", "fit_local")
+  stopifnot(isTRUE(all.equal(fit_from_source(3, 0, matrix(4), matrix(1))$mean, 2.4)))
+  unloadNamespace("benchmarkaudit")
+  expect_success("make", "check", "make check")
+  expect_success("make", "install", "make install")
   library(benchmarkaudit, lib.loc = ".build/library")
   stopifnot(isTRUE(all.equal(fit_local(3, 0, matrix(4), matrix(1))$mean, 2.4)))
 }

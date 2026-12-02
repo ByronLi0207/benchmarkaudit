@@ -1,6 +1,5 @@
 # Transfer only the observed design-overlap budget from the earlier ACS release.
-run_review_vintage <- function(metro) {
-  earlier <- read_acs_metro(path = "inst/extdata/acs_metro_b17001_2019.csv")
+run_review_vintage <- function(metro, earlier) {
   stopifnot(identical(earlier$county_fips, metro$county_fips),
             identical(earlier$component_fips, metro$component_fips),
             identical(earlier$shares, metro$shares))

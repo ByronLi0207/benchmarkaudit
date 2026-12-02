@@ -6,6 +6,12 @@
   const fill = (id, value) => { byId(id).textContent = value; };
   const finite = (value) => typeof value === "number" && Number.isFinite(value);
   const pct = (value, digits = 2) => finite(value) ? (100 * value).toFixed(digits) + "%" : "—";
+  const analyticPct = (value, certain = false) => {
+    const formatted = pct(value);
+    return formatted === "100.00%" && certain !== true ? "<100%" : formatted;
+  };
+  const coverageText = (interval) => analyticPct(
+    interval?.analyticCoverage ?? interval?.coverage, interval?.analyticCertain);
   const pp = (value) => (100 * value).toFixed(2) + " pp";
   const decimal = (value, digits = 3) => finite(value) ? value.toFixed(digits) : "—";
   const whole = new Intl.NumberFormat("en-CA", {maximumFractionDigits: 0});
@@ -76,7 +82,7 @@
       comparisonControl.value = comparisons[0] ? comparisons[0].value : "";
     }
     comparisonControl.disabled = comparisons.length === 0 || mode === "gain";
-    byId("comparison-label").hidden = comparisonControl.disabled;
+    byId("comparison-settings").hidden = comparisonControl.disabled;
   }
 
   function configureRadius() {
@@ -99,7 +105,7 @@
       const coverage = document.createElement("td");
       const estimate = document.createElement("strong");
       const item = intervals[id];
-      estimate.textContent = pct(item?.analyticCoverage ?? item?.coverage);
+      estimate.textContent = coverageText(item);
       coverage.append(estimate);
       const estimateSim = document.createElement("td");
       estimateSim.textContent = pct(item?.simCoverage);
@@ -173,8 +179,8 @@
     const scenario = "At overlap " + decimal(row.r) + " in the selected covariance direction (" +
       directions.get(row.direction).label + "), ";
     description.textContent = coverageMode
-      ? scenario + "the independent interval covers " + pct(independentCoverage(row)) +
-        ", and the known covariance interval covers " + pct(oracleCoverage(row)) +
+      ? scenario + "the independence interval has analytic coverage " + coverageText(row.intervals.independent) +
+        ", and the known covariance interval has analytic coverage " + coverageText(row.intervals.oracle) +
         ". The nominal coverage is " + pct(nominal, 0) + "."
       : scenario + "the independent claim is " + pct(independentGain(row)) +
         " posterior variance saved, with a whole-budget minimum of " + pct(floorGain(row)) + ".";
@@ -233,7 +239,8 @@
     const labelValue = coverageMode ? independentCoverage(row) : floorGain(row);
     const pointY = py(labelValue);
     const label = makeSvg("text", {x: labelX, y: pointY - 9, "text-anchor": alignRight ? "end" : "start",
-      class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"}, pct(labelValue));
+      class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"},
+      coverageMode ? coverageText(row.intervals.independent) : pct(labelValue));
     chart.replaceChildren(description, ...layers, label);
 
     // Measure the rendered glyphs so the label and its halo stay inside the viewBox.
@@ -248,18 +255,15 @@
   function renderFigureText(row, direction, comparator) {
     const coverageMode = mode === "coverage";
     const alt = comparator.find((scenario) => Math.abs(scenario.r - row.r) < 1e-12);
-    fill("coverage-title", coverageMode ? "Prior-predictive interval coverage" : "Posterior variance reduction");
+    fill("coverage-title", coverageMode ? "Coverage as overlap increases" : "Posterior variance saved");
     fill("direction-note", direction.description);
     const otherDirection = alt ? directions.get(alt.direction).label.toLowerCase() : "";
-    byId("current-result").hidden = !coverageMode;
     byId("gain-result").hidden = coverageMode;
-    fill("current-result", "Coverage is " + pct(independentCoverage(row)) + " under independence and " +
-      pct(oracleCoverage(row)) + " with known covariance.");
     fill("selected-gain", pct(oracleGain(row)));
     const context = coverageMode
       ? "Analytic coverage of nominal " + pct(nominal, 0) + " intervals under synthetic dependence." +
         (alt ? " The comparison assumes independence in the " + otherDirection +
-          " (" + pct(independentCoverage(alt)) + " at the selected overlap)." : "")
+          " (" + coverageText(alt.intervals.independent) + " at the selected overlap)." : "")
       : "Gains are relative to the regional-only posterior variance.";
     fill("figure-caption", context);
   }
@@ -358,7 +362,7 @@
     fill("intro-direction", directions.get(defaultRow.direction).label.toLowerCase());
     fill("intro-radius", decimal(defaultRow.r, 2));
     fill("intro-nominal", pct(nominal, 0));
-    fill("intro-coverage", pct(independentCoverage(defaultRow)));
+    fill("intro-coverage", coverageText(defaultRow.intervals.independent));
     byId("intro-finding").hidden = false;
     const allIntervals = data.scenarios.flatMap((scenario) => Object.values(scenario.intervals));
     const simulated = allIntervals.filter((interval) => finite(interval.simCoverage));
@@ -378,19 +382,31 @@
     const metro = review.metro;
     if (metro) {
       const priorSensitivity = finite(metro.countyPriorGain)
-        ? " With separate prior effects for the counties outside Delaware, the gain is " + pct(metro.countyPriorGain, 3) + "."
+        ? " With separate prior effects for the counties outside Delaware, the gain is " + pct(metro.countyPriorGain, 3) + " for the metro total" +
+          (finite(metro.componentPriorGain)
+            ? " and " + pct(metro.componentPriorGain, 3) + " when using the published outside county counts as separate observations."
+            : ".")
+        : "";
+      const blockedCoverage = finite(metro.minimumBlockedCoverage) && finite(metro.maximumBlockedCoverage)
+        ? " With consecutive blocks from the same release, analytic coverage ranges from " +
+          analyticPct(metro.minimumBlockedCoverage) + " to " + analyticPct(metro.maximumBlockedCoverage) + "."
         : "";
       fill("metro-overlap-review", "With all Delaware counties retained, the Philadelphia metro poverty count overlaps only New Castle County. Its joint replicate design overlap is " +
         decimal(metro.designOverlap) + ", and its effective overlap after accounting for latent out-of-state counts is " +
         decimal(metro.effectiveOverlap, 4) + ". With the joint covariance supplied, adding the metro count reduces posterior variance for Delaware’s total by " +
         pct(metro.gain, 3) + "." + priorSensitivity +
-        " Across two splits of the same survey’s replicates, the measured-radius interval for Delaware’s total had minimum Gaussian prior-predictive coverage of " +
-        pct(metro.minimumSplitCoverage) + ".");
+        " Using alternating replicate columns from this release, the measured-radius interval for Delaware’s total has minimum analytic prior-predictive coverage of " +
+        analyticPct(metro.minimumSplitCoverage) + "." + blockedCoverage);
       byId("metro-overlap-review").hidden = false;
     }
+    if (finite(review.fixedTruthCoverage)) {
+      fill("fixed-truth-stress", "In a fixed-truth stress test with a large shift in one region, " +
+        "analytic coverage of that region’s budget-only interval is " + analyticPct(review.fixedTruthCoverage) + ".");
+      byId("fixed-truth-stress").hidden = false;
+    }
     fill("covariance-stress-review", "For the provincial total, fitting a diagonal design covariance when the true area-error correlation is " +
-      decimal(review.areaErrorCorrelation, 2) + " gives " + pct(review.wrongCovarianceCoverage) +
-      " coverage along the specified cancellation direction.");
+      decimal(review.areaErrorCorrelation, 2) + " gives " + analyticPct(review.wrongCovarianceCoverage) +
+      " analytic coverage along the specified cancellation direction.");
   }
 
   targetControl.addEventListener("change", () => {

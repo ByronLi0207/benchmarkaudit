@@ -38,10 +38,9 @@ read_acs_metro <- function(outside_prior = c("aggregate", "counties"),
     stopifnot(all(published[metro, ] == colSums(published[members, , drop = FALSE])))
   }
 
-  # Counts of the outside counties are used only for the geography check above.
-  # Their aggregate latent count enters the analysis with a stated Gaussian prior.
   local_size <- universe$estimate[local] / 1000
-  outside_sizes <- universe$estimate[setdiff(members, shared)] / 1000
+  outside_counties <- setdiff(members, shared)
+  outside_sizes <- universe$estimate[outside_counties] / 1000
   outside_size <- sum(outside_sizes)
   prior <- count_prior(c(local_size, outside_size), .12, .02, .04)
   keep <- seq_along(local)
@@ -73,8 +72,29 @@ read_acs_metro <- function(outside_prior = c("aggregate", "counties"),
   max_mean_gap <- max(abs(mean[keep] - joint$mean))
   max_cov_gap <- max(abs(covariance[keep, keep] - joint$cov))
   stopifnot(!joint$duplicate, max_mean_gap < 1e-8, max_cov_gap < 1e-8)
+  components <- NULL
+  if (outside_prior == "counties") {
+    # Use the separately released county counts as an alternative to the metro total.
+    component_rows <- c(local, outside_counties)
+    values <- counts$estimate[component_rows] / 1000
+    shifts <- sweep(as.matrix(counts[component_rows, columns]), 1L, counts$estimate[component_rows], "-") / 1000
+    design_cov <- (4 / ncol(shifts)) * tcrossprod(shifts)
+    component_prior <- count_prior(c(local_size, outside_sizes), .12, .02, .04)
+    collapse_prior <- rbind(cbind(diag(length(keep)), matrix(0, length(keep), length(outside_sizes))),
+                           c(rep(0, length(keep)), rep(1, length(outside_sizes))))
+    collapse_design <- collapse_prior
+    collapse_design[outside, keep] <- official_weights
+    stopifnot(max(abs(collapse_design %*% design_cov %*% t(collapse_design) - matched$raw_cov)) < 1e-8,
+              max(abs(collapse_prior %*% component_prior$cov %*% t(collapse_prior) - prior$cov)) < 1e-8,
+              max(abs(drop(collapse_design %*% values) - c(y, b))) < 1e-10)
+    fit <- fit_local(values, component_prior$mean, component_prior$cov, design_cov)
+    reference <- solve(solve(component_prior$cov) + solve(design_cov))
+    stopifnot(max(abs(fit$cov - reference)) < 1e-8)
+    components <- list(cov = fit$cov[keep, keep], outside_n = length(outside_counties))
+  }
   list(design = matched, odd = design(seq(1L, ncol(differences), 2L)),
        even = design(seq(2L, ncol(differences), 2L)), joint = joint,
+       first_half = design(1:40), last_half = design(41:80), components = components,
        replicate_count = ncol(differences), shares = official_weights, county_fips = fips[local],
        component_fips = fips[members], prior = prior,
        mean_gap = max_mean_gap, cov_gap = max_cov_gap)
@@ -86,8 +106,8 @@ metro_coverage <- function(working, truth, targets, repetitions, seed, evaluatio
   true_direction <- drop(forwardsolve(design_factor(truth$D), truth$c)) / (truth$s * truth$overlap)
   do.call(rbind, lapply(names(targets), function(id) {
     target <- targets[[id]]
-    # The odd/even split checks sensitivity to working inputs. It does not create
-    # independent survey samples. Gaussian draws use the evaluation covariance.
+    # Both column splits are covariance sensitivity checks within one release.
+    # Gaussian draws use the evaluation covariance.
     fitted <- local_fit(working)
     caps <- c(measured = working$overlap,
               outside_prior_bound = working$raw_se / working$s,
@@ -140,24 +160,45 @@ run_review_metro <- function(study, repetitions, seed) {
   data <- study$design
   targets <- list(delaware_total = rep(1, length(data$y)), new_castle_county = study$shares)
   precision <- metro_precision(study, targets)
-  county_prior <- metro_precision(read_acs_metro("counties"), targets)
+  county_study <- read_acs_metro("counties")
+  county_prior <- metro_precision(county_study, targets)
   stopifnot(all(county_prior$design_overlap == precision$design_overlap),
             all(county_prior$effective_overlap > precision$effective_overlap))
   roundtrip_csv(rbind(cbind(outside_prior = "aggregate", precision),
                      cbind(outside_prior = "counties", county_prior)), "review_acs_metro_prior.csv")
+  local <- local_fit(county_study$design)
+  components <- do.call(rbind, lapply(names(targets), function(id) {
+    t <- targets[[id]]
+    local_var <- sum(t * (local$cov %*% t))
+    variances <- c(local_var, sum(t * (county_study$joint$cov %*% t)),
+                   sum(t * (county_study$components$cov %*% t)))
+    stopifnot(all(diff(variances) <= 1e-9))
+    data.frame(target = id, inputs = c("delaware_counties", "add_metro_total", "add_outside_counties"),
+               outside_counties = county_study$components$outside_n,
+               known_covariance_gain = 1 - variances / local_var,
+               interval_width_people = 2000 * critical * sqrt(variances))
+  }))
+  roundtrip_csv(components, "review_acs_metro_components.csv")
   coverage <- rbind(
     metro_coverage(data, data, targets, repetitions, seed, "full_release", study$replicate_count),
     metro_coverage(study$odd, study$even, targets, repetitions, seed + 1L, "odd_to_even", 40L),
-    metro_coverage(study$even, study$odd, targets, repetitions, seed + 2L, "even_to_odd", 40L)
+    metro_coverage(study$even, study$odd, targets, repetitions, seed + 2L, "even_to_odd", 40L),
+    metro_coverage(study$first_half, study$last_half, targets, repetitions, seed + 20L, "first_to_last", 40L),
+    metro_coverage(study$last_half, study$first_half, targets, repetitions, seed + 21L, "last_to_first", 40L)
   )
   stopifnot(all(subset(coverage, evaluation == "full_release")$analytic_coverage >= nominal - 1e-10))
   roundtrip_csv(precision, "review_acs_metro.csv")
   roundtrip_csv(coverage, "review_acs_metro_calibration.csv")
   cat("PASS nonnested ACS benchmark against full conditioning and Gaussian coverage checks.\n")
   total <- subset(precision, target == "delaware_total")
-  split_total <- subset(coverage, target == "delaware_total" & evaluation != "full_release" & rule == "measured")
+  split_total <- subset(coverage, target == "delaware_total" & rule == "measured")
+  alternating <- subset(split_total, evaluation %in% c("odd_to_even", "even_to_odd"))$analytic_coverage
+  blocked <- subset(split_total, evaluation %in% c("first_to_last", "last_to_first"))$analytic_coverage
   list(designOverlap = total$design_overlap, effectiveOverlap = total$effective_overlap,
        gain = total$known_covariance_gain,
        countyPriorGain = subset(county_prior, target == "delaware_total")$known_covariance_gain,
-       minimumSplitCoverage = min(split_total$analytic_coverage))
+       componentPriorGain = subset(components, target == "delaware_total" &
+         inputs == "add_outside_counties")$known_covariance_gain,
+       minimumSplitCoverage = min(alternating), minimumBlockedCoverage = min(blocked),
+       maximumBlockedCoverage = max(blocked))
 }

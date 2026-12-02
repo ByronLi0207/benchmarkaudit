@@ -63,6 +63,8 @@ for (const row of frontier) {
   }
   compare(interval.analyticCoverage, row.coverage, key + "/analytic coverage");
   compare(interval.coverage, row.coverage, key + "/plot coverage");
+  assert.ok(["TRUE", "FALSE"].includes(row.analytic_certain), key + "/certainty flag");
+  assert.equal(interval.analyticCertain, row.analytic_certain === "TRUE", key + "/analytic certainty");
   compare(interval.length, row.width_people, key + "/width");
   if (row.method === "robust") {
     compare(interval.minCoverage, row.minimum_robust_coverage, key + "/uniform bound");
@@ -103,6 +105,9 @@ const stressed = readGeneratedTable("validation/review_covariance_stress.csv").f
   Number(row.working_area_error_correlation) === 0);
 compare(data.review.wrongCovarianceCoverage, stressed.analytic_coverage, "Coverage under covariance misspecification");
 compare(data.review.areaErrorCorrelation, stressed.true_area_error_correlation, "True area-error correlation");
+const fixed = readGeneratedTable("validation/conditional_stress.csv").find(row =>
+  row.target === "area" && row.truth === "selected_area_plus_15pp" && row.method === "robust");
+compare(data.review.fixedTruthCoverage, fixed.analytic_coverage, "Fixed-truth analytic coverage");
 const withheld = readGeneratedTable("validation/review_acs_partial.csv").find(row => row.target === "withheld_county");
 assert.equal(data.review.partialPartition.county, withheld.withheld_county);
 compare(data.review.partialPartition.overlap, withheld.design_overlap, "ACS partial-partition overlap");
@@ -114,18 +119,28 @@ compare(data.review.metro.gain, metro.known_covariance_gain, "Metro variance gai
 const metroCountyPrior = readGeneratedTable("validation/review_acs_metro_prior.csv")
   .find(row => row.outside_prior === "counties" && row.target === "delaware_total");
 compare(data.review.metro.countyPriorGain, metroCountyPrior.known_covariance_gain, "Metro county-prior sensitivity");
+const outsideComponents = readGeneratedTable("validation/review_acs_metro_components.csv")
+  .find(row => row.target === "delaware_total" && row.inputs === "add_outside_counties");
+compare(data.review.metro.componentPriorGain, outsideComponents.known_covariance_gain, "Metro outside county inputs");
 const overlapSplits = readGeneratedTable("validation/review_acs_metro_calibration.csv")
   .filter(row => row.evaluation !== "full_release" && row.target === "delaware_total" && row.rule === "measured");
-assert.equal(overlapSplits.length, 2, "Two reciprocal replicate splits");
+const splitCoverage = (names) => overlapSplits.filter(row => names.includes(row.evaluation))
+  .map(row => Number(row.analytic_coverage));
+const alternating = splitCoverage(["odd_to_even", "even_to_odd"]);
+const blocked = splitCoverage(["first_to_last", "last_to_first"]);
+assert.equal(alternating.length, 2, "Two alternating replicate comparisons");
+assert.equal(blocked.length, 2, "Two blocked replicate comparisons");
 compare(data.review.metro.minimumSplitCoverage,
-  Math.min(...overlapSplits.map(row => Number(row.analytic_coverage))), "Metro split-coverage minimum");
+  Math.min(...alternating), "Metro alternating split-coverage minimum");
+compare(data.review.metro.minimumBlockedCoverage, Math.min(...blocked), "Metro blocked split-coverage minimum");
+compare(data.review.metro.maximumBlockedCoverage, Math.max(...blocked), "Metro blocked split-coverage maximum");
 const message = [
   "Static explorer parity checks passed.",
   frontier.length + " target, direction, radius and interval-method rows matched the R analysis.",
   simulation.length + " simulation rows matched coverage, Monte Carlo errors, seed and replications.",
   "Published CCHS margins and ACS replicate-overlap values matched their validation tables.",
   "Full-affine widths, covariance misspecification and ACS partial-partition summaries matched their validation tables.",
-  "Nonnested metro benchmark overlap, gains under both priors and split-covariance coverage matched their validation tables.",
+  "Metro overlap, gains under alternative priors and inputs, and both replicate splits matched their validation tables.",
   "The page selects precomputed model output. It does not fit a separate estimator in the browser.",
 ].join("\n") + "\n";
 const reportFile = "validation/demo_checks.txt";

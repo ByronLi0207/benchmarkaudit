@@ -13,7 +13,8 @@ is unavailable.
 \usage{
 fit_local(y, prior_mean, prior_cov, design_cov)
 
-update_benchmark(local, benchmark, weights, benchmark_se, cross_cov)
+update_benchmark(local, benchmark, weights, benchmark_se, cross_cov,
+                 target = NULL)
 
 benchmark_audit(local, weights, benchmark_se, target, radius)
 
@@ -37,8 +38,9 @@ robust_interval(local, benchmark, weights, benchmark_se, target,
   \item{cross_cov}{Finite vector of sampling covariances between the local
   estimates and the benchmark. Its joint sampling covariance must be positive
   semidefinite.}
-  \item{target}{Nonzero finite vector of coefficients defining the
-  linear quantity of interest.}
+  \item{target}{Finite vector of coefficients defining the linear quantity of
+  interest. Audits and intervals require a nonzero target. The update accepts
+  \code{NULL} to skip the target-specific variance calculation.}
   \item{radius}{Upper bound, from zero to one, on the multiple correlation
   between the benchmark sampling error and the local sampling errors. The
   squared radius bounds their linear explanatory power for the benchmark
@@ -75,6 +77,11 @@ and rounded inward when needed. Compensated products also preserve small
 innovations. Innovation and innovation variance are returned in the original
 benchmark units.
 
+Pass \code{target} to the update to obtain the posterior variance of a
+specific contrast directly from the conditional error components. This
+preserves a small, representable contrast variance even when the rounded
+entries of the dense posterior covariance lose that direction.
+
 \code{benchmark_audit()} takes the smallest fractional posterior variance gain
 over the admissible sampling cross-covariances. Each posterior in this
 comparison conditions using the corresponding cross-covariance. The variance
@@ -107,7 +114,8 @@ also use saved fits from earlier versions by rebuilding the factorizations.
 
 \code{update_benchmark()} returns posterior \code{mean} and \code{cov},
 the residualized \code{innovation} and its \code{innovation_variance},
-the sampling-error \code{overlap}, and a logical \code{duplicate} flag.
+the sampling-error \code{overlap}, and a logical \code{duplicate} flag. If
+\code{target} is supplied, the list also contains \code{target_variance}.
 
 \code{benchmark_audit()} returns \code{local_variance}, \code{independent_gain},
 \code{guaranteed_gain}, \code{zero_gain_radius}, \code{zero_gain_witness},

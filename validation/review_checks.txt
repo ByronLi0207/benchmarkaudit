@@ -4,6 +4,6 @@ Default aggregate widths in people: restricted 111106.798; full affine 110707.54
 Correlated half-prior-SD aggregate width savings: benchmark-only 0.312692; restricted 0.246581.
 True .20 versus fitted diagonal covariance, default-prior aggregate: restricted coverage 0.81316199.
 Maximum affine upper/lower certificate gap in people squared: 1.1368684e-07.
-Maximum affine variance versus sharp-gain minimax identity gap in people squared: 2.2737368e-07.
+Maximum affine variance versus sharp-gain minimax identity gap in people squared: 1.1368684e-07.
 Maximum analytic-versus-simulated coverage difference: 0.003688774.
 Worst-case prior-predictive coverage of all four matched full-affine intervals equals nominal.

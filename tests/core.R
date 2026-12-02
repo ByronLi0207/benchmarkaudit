@@ -526,6 +526,78 @@ check("a materially negative correlated sampling Schur complement is rejected", 
   has_error(update_benchmark(fit, 0, numeric(2), 1, cross), "cross_cov")
 })
 
+check("benchmark centers remain finite when the normalized observation overflows", function() {
+  fit <- fit_local(numeric(2), numeric(2), diag(2), diag(2))
+  s <- 1e-308
+  weights <- rep(s, 2)
+  target <- c(1, -1 + 1e-8)
+  update <- update_benchmark(fit, 4, weights, s, numeric(2))
+  interval <- robust_interval(fit, 4, weights, s, target, 0)
+  close_enough(s * update$mean, c(1, 1), tolerance = 1e-14)
+  stopifnot(abs((s * interval$center) / sum(target) - 1) < 5e-8)
+
+  interval <- robust_interval(fit, 4, weights, s, c(1, 0), 0)
+  close_enough(s * interval$center, 1, tolerance = 1e-14)
+
+  scalar <- fit_local(0, 0, matrix(1), matrix(1))
+  interval <- robust_interval(scalar, 1e200, 1e-150, 1, 1e-150, 0)
+  stopifnot(abs(interval$center / .5e-100 - 1) < 1e-14)
+})
+
+check("a large ancillary benchmark preserves the local posterior", function() {
+  fit <- fit_local(1, 0, matrix(1), matrix(1))
+  update <- update_benchmark(fit, 1e200, 0, 1e-150, 0)
+  close_enough(update$mean, fit$mean)
+  close_enough(update$cov, fit$cov)
+  stopifnot(update$innovation == 1e200, abs(update$innovation_variance / 1e-300 - 1) < 1e-14)
+})
+
+check("an exact rounded aggregate is a feasible zero-gain witness at radius one", function() {
+  fit <- fit_local(numeric(2), numeric(2), diag(2), diag(2))
+  audit <- benchmark_audit(fit, c(.1, 0), .1, c(1, 0), 1)
+  stopifnot(audit$zero_gain_feasible, audit$zero_gain_radius == 1,
+            audit$guaranteed_gain == 0, identical(audit$worst_cross_cov, c(.1, 0)))
+  update <- update_benchmark(fit, 0, c(.1, 0), .1, audit$worst_cross_cov)
+  stopifnot(update$duplicate)
+})
+
+check("direct target variance retains noise below the precision of a dense covariance", function() {
+  fit <- fit_local(numeric(2), numeric(2), diag(2), diag(2))
+  weights <- c(1, 2)
+  for (s in c(1e-9, 1e-150)) {
+    update <- update_benchmark(fit, 0, weights, s, numeric(2), target = weights)
+    expected <- s^2 / (1 + s^2 / 2.5)
+    stopifnot(abs(update$target_variance / expected - 1) < 1e-14)
+  }
+})
+
+check("gain audits handle very small positive benchmark error scales", function() {
+  fit <- fit_local(c(1, 2), numeric(2), diag(2), diag(2))
+  for (s in c(1e-155, 1e-170, 1e-300, 1e-309, 2^-1074)) {
+    audit <- benchmark_audit(fit, c(1, 1), s, c(1, 1), .5)
+    close_enough(audit$guaranteed_gain, 1, tolerance = 1e-14)
+    close_enough(audit$zero_gain_witness, c(1, 1), tolerance = 1e-14)
+    stopifnot(audit$guaranteed_gain <= audit$independent_gain, audit$independent_gain <= 1)
+  }
+})
+
+check("near-proportional minimax widths resolve the narrow search region", function() {
+  fit <- fit_local(c(1, 2), numeric(2), diag(2), diag(2))
+  delta <- 1e-8
+  target <- c(1, 1 + delta)
+  s <- 2 * delta
+  radius <- .95
+  result <- robust_interval(fit, 3, c(1, 1), s, target, radius)
+  # Span the neighborhood on the scale of the contrast, independent of the solver.
+  reference <- function(z) {
+    w <- 1 + delta * z
+    loading <- target - w
+    sqrt(sum(loading^2) / 2 + (w * s)^2 + abs(w) * s * radius * sqrt(sum(loading^2)))
+  }
+  optimal <- optimize(reference, c(-.5, 1.5), tol = 1e-10)$objective
+  stopifnot(abs(result$sd / optimal - 1) < 1e-8)
+})
+
 if (length(failures)) {
   stop(length(failures), " failed check(s): ", paste(failures, collapse = "; "), call. = FALSE)
 }

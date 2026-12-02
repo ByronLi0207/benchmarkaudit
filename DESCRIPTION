@@ -2,12 +2,14 @@ Package: benchmarkaudit
 Type: Package
 Title: Audit a Noisy Benchmark with Bounded Sampling Overlap
 Version: 0.1.0
-Authors@R: person("ByronLi0207", email = "@MAINTAINER@", role = c("aut", "cre"))
+Authors@R: c(person("ByronLi0207", role = "aut"),
+    person("Package Maintainers", role = "cre",
+        email = Sys.getenv("PACKAGE_MAINTAINER", paste0("package", intToUtf8(64L), "example.invalid"))))
 Description: Audits a single noisy linear benchmark in a Gaussian area-level
     model. Computes a sharp bound on incremental posterior variance reduction
     and an affine minimax interval across a bounded family of sampling
     cross-covariances.
-License: MIT + file LICENSE
+License: MIT + file LICENCE
 Encoding: UTF-8
 Depends: R (>= 4.5.2)
 Imports: stats

@@ -38,7 +38,8 @@ SOURCES = {
     ],
 }
 ACS_MEASURES = {"1": "poverty_universe", "2": "below_poverty"}
-ACS_SOURCE_VALUES = ("ESTIMATE", "MOE", "SE", *(f"Var_Rep{i}" for i in range(1, 81)))
+ACS_PUBLISHED_VALUES = ("ESTIMATE", "MOE", "SE")
+ACS_SOURCE_VALUES = (*ACS_PUBLISHED_VALUES, *(f"Var_Rep{i}" for i in range(1, 81)))
 ACS_FIELDS = ("geoid", "area", "level", "measure", "estimate", "moe",
               "published_se", *(f"rep{i:02}" for i in range(1, 81)))
 # CBSA 37980 has the same component counties in the 2019 and 2024 ACS.
@@ -87,9 +88,11 @@ def read_acs(path, summary_level, level, fips_pattern, variant="0000", member=No
                 raise ValueError(f"Duplicate {measure} for {row['GEOID']}")
             try:
                 values = tuple(int(row[key]) for key in ACS_SOURCE_VALUES)
-            except ValueError:
+            except (TypeError, ValueError):
                 values = ()
-            if not values or any(value < 0 for value in values):
+            # Census SDR pseudo-estimates can be signed even for count data.
+            # Published point counts, margins and standard errors cannot.
+            if not values or any(value < 0 for value in values[:len(ACS_PUBLISHED_VALUES)]):
                 domain[measure] = None
                 continue
             domain[measure] = dict(zip(

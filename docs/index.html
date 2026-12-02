@@ -14,9 +14,10 @@
   <nav class="topbar" aria-label="Page contents">
     <div>
       <a class="name" href="#top">Benchmark Overlap Audit</a>
-      <a href="#method">Benchmark model</a>
-      <a href="#validation">Coverage checks</a>
+      <a href="#method">Model</a>
+      <a href="#validation">Checks</a>
       <a href="#install">Install in R</a>
+      <a href="#references">References</a>
     </div>
   </nav>
   <main id="top">
@@ -34,7 +35,6 @@
       <div class="controls" role="group" aria-label="Chart controls">
         <label for="target">Target <select id="target"></select></label>
         <label for="direction">Covariance direction <select id="direction" aria-describedby="direction-note"></select></label>
-        <label for="comparison" id="comparison-label">Compare with <select id="comparison"></select></label>
         <span class="metric-options" role="group" aria-label="Chart measure">
           <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
           <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
@@ -48,9 +48,14 @@
       <svg id="chart" viewBox="0 0 920 340" role="img" aria-labelledby="coverage-title chart-description">
         <desc id="chart-description"></desc>
       </svg>
-      <p class="readout" id="current-result"></p>
       <p class="readout" id="gain-result" hidden>Independence claims <strong id="claim"></strong> variance reduction. With known covariance, the reduction is <span id="selected-gain"></span> in the selected direction and at least <strong id="floor"></strong> over the budget.</p>
-      <figcaption>Figure 1. <span id="figure-caption"></span> <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span> <a href="data.js">Generated scenario data</a> use scales from the Canadian Community Health Survey.</figcaption>
+      <figcaption>
+        Figure 1. <span id="figure-caption"></span> <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span> <a href="data.js">Generated scenario data</a> use scales from the Canadian Community Health Survey.
+        <details id="comparison-settings">
+          <summary>Compare directions</summary>
+          <label for="comparison">Second direction <select id="comparison"></select></label>
+        </details>
+      </figcaption>
     </figure>
 
     <section aria-labelledby="method">
@@ -71,7 +76,7 @@
         </math>
       </div>
       <h3>Gain when the covariance is known</h3>
-      <p>Subtract the part of the benchmark error predictable from <i>y</i>. The residualized observation <i>z</i> = <i>b</i> − <i>c</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>y</i> has loading <i>h</i> = <i>w</i> − <i>D</i><sup>−1</sup><i>c</i> and additional error variance <i>s</i>²(1 − ‖<i>x</i>‖²). Its conditional variance given <i>y</i> is <i>J</i> = <i>h</i><sup>⊤</sup><i>Vh</i> + <i>s</i>²(1 − ‖<i>x</i>‖²). When <i>J</i> &gt; 0 the update adds <i>Vh</i>(<i>z</i> − <i>h</i><sup>⊤</sup><i>m</i>)/<i>J</i> to the mean and subtracts <i>Vhh</i><sup>⊤</sup><i>V</i>/<i>J</i> from the covariance. For target <i>t</i><sup>⊤</sup><i>θ</i>, the gain <i>g</i> is the fraction of the regional posterior variance saved.</p>
+      <p id="sampling-projection">The linear projection of the benchmark sampling error <i>e</i><sub>b</sub> onto the regional sampling errors <i>e</i> is <i>c</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>e</i>. Subtract the corresponding linear combination of the observed regional estimates to form <i>z</i> = <i>b</i> − <i>c</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>y</i>. This observation has loading <i>h</i> = <i>w</i> − <i>D</i><sup>−1</sup><i>c</i> and residual sampling error variance <i>s</i>²(1 − ‖<i>x</i>‖²). Its conditional variance given <i>y</i> is <i>J</i> = <i>h</i><sup>⊤</sup><i>Vh</i> + <i>s</i>²(1 − ‖<i>x</i>‖²). When <i>J</i> &gt; 0 the update adds <i>Vh</i>(<i>z</i> − <i>h</i><sup>⊤</sup><i>m</i>)/<i>J</i> to the mean and subtracts <i>Vhh</i><sup>⊤</sup><i>V</i>/<i>J</i> from the covariance. For target <i>t</i><sup>⊤</sup><i>θ</i>, the gain <i>g</i> is the fraction of the regional posterior variance saved.</p>
       <div class="equation">
         <math display="block" aria-label="The variance gain g of x equals the square of t transpose V h divided by t transpose V t times J.">
           <mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>
@@ -149,7 +154,8 @@
     <section aria-labelledby="limitations">
       <h2 id="limitations">Limitations</h2>
       <p>The Canadian release gives marginal intervals, so the analysis approximates the marginal error scales and varies unobserved cross-covariances. Agreement within rounding cannot establish an overlap parameter. The U.S. estimates use released joint replicates as plug-in covariance inputs. For rates, the aggregation weights depend on the denominators. The example freezes them at their published shares.</p>
-      <p>The guarantee averages over a fixed Gaussian prior and valid sampling covariance. For fixed atypical truths, prior shrinkage can bias the interval center. In the fixed-truth stress test with a large shift in one region, the budget-only interval covers that region’s target with probability 81.56% under repeated sampling. The method handles one scalar benchmark and takes prior parameters and error scales as inputs.</p>
+      <p>The guarantee averages over a fixed Gaussian prior and valid sampling covariance. For fixed atypical truths, prior shrinkage can bias the interval center. The method handles one scalar benchmark and takes prior parameters and error scales as inputs.</p>
+      <p id="fixed-truth-stress" hidden></p>
       <p id="covariance-stress-review"></p>
     </section>
 
@@ -167,6 +173,7 @@
 
     <section aria-labelledby="references">
       <h2 id="references">References</h2>
+      <p>Run <code>citation("benchmarkaudit", lib.loc = ".build/library")</code> from the repository root to cite the package.</p>
       <ul>
         <li><a href="https://doi.org/10.1198/016214506000000591">State-space benchmarking with correlated survey errors</a></li>
         <li><a href="https://arxiv.org/abs/2203.12195">Bayesian small-area models with uncertain benchmarks</a></li>

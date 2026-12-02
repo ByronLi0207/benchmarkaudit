@@ -11,6 +11,8 @@ python3 data-raw/extract.py cchs --download
 
 The extractor checks SHA-256 before reading each archive. Downloads use a temporary directory beside the source repository that is removed when extraction ends. If the agency revises an archive, the checksum check reports the change and the frozen snapshot remains available. For archives downloaded manually, pass `--archives` instead of `--download`. Supply the ACS state or metro archive followed by the county archive, or a single CCHS archive.
 
+ACS replicate fields may contain signed successive-difference pseudo-estimates, including negative and zero values. Extraction preserves them while requiring complete numeric replicate fields and nonnegative published estimates, margins and standard errors. [Census Bureau technical documentation, page 3](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
+
 ```sh
 python3 data-raw/extract.py acs --archives B17001-040.zip B17001-050.zip
 python3 data-raw/extract.py acs-metro --archives B17001-310.zip B17001-050.zip

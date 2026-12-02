@@ -54,6 +54,11 @@ summarize_acs <- function(designs) {
           working$D <- diag(diag(working$D))
           implied <- data$diagonal_overlap
         }
+        feasible <- implied <= 1 + 1e-12
+        residual_variance <- data$s^2 - 2 * sum(data$w * data$c) +
+          sum(data$w * (working$D %*% data$w))
+        residual_se <- if (feasible) sqrt(max(0, residual_variance)) * data$unit_multiplier else NA_real_
+        if (covariance_model == "replicate" && actual$duplicate) residual_se <- 0
         fit <- local_fit(working)
         for (budget_source in c("common", "implied")) {
           budget <- if (budget_source == "common") .95 else min(1, implied)
@@ -61,7 +66,9 @@ summarize_acs <- function(designs) {
           design_sensitivity[[length(design_sensitivity) + 1L]] <- data.frame(
             case = data$id, target = target_id, covariance_model = covariance_model,
             budget_source = budget_source, radius = budget, implied_overlap = implied,
-            cross_covariance_feasible = implied <= 1 + 1e-12,
+            cross_covariance_feasible = feasible,
+            contains_reference_overlap = feasible && budget + 1e-12 >= implied,
+            aggregation_residual_se = residual_se,
             cancellation_radius = comparison$zero_gain_radius,
             independent_gain = comparison$independent_gain,
             guaranteed_gain = comparison$guaranteed_gain

@@ -77,13 +77,44 @@ async function run() {
     await poll(() => evaluate(() => !!document.querySelector("#chart .point-label")));
     const intro = await evaluate(() => document.getElementById("intro-finding").innerText);
     assert.match(intro, /cancellation direction.*84\.30%/i);
+    const defaultCaption = await evaluate(() => document.getElementById("figure-caption").textContent);
+    assert.match(defaultCaption, /<100%/, "Rounded analytic coverage must not promise certainty");
+    const methodsNote = await evaluate(() => document.getElementById("sampling-projection")?.textContent);
+    assert.match(methodsNote, /projection of the benchmark sampling error.*onto the regional sampling errors e/);
+    const stressNotes = await evaluate(() => ({
+      fixed: document.getElementById("fixed-truth-stress").textContent,
+      hasFixed: Number.isFinite(window.benchmarkAudit.review.fixedTruthCoverage),
+      covariance: document.getElementById("covariance-stress-review").textContent
+    }));
+    if (stressNotes.hasFixed) assert.match(stressNotes.fixed, /analytic coverage.*81\.56%/);
+    assert.match(stressNotes.covariance, /81\.32% analytic coverage/);
     const installLink = await evaluate(() => {
       const selected = document.querySelector('.topbar a[href="#install"]');
       const command = document.querySelector("#install-command");
-      return {link: selected?.textContent, command: command?.textContent};
+      const reference = document.querySelector('.topbar a[href="#references"]');
+      return {link: selected?.textContent, command: command?.textContent, reference: reference?.textContent};
     });
     assert.equal(installLink.link, "Install in R");
     assert.equal(installLink.command, "make install");
+    assert.equal(installLink.reference, "References");
+    const comparator = await evaluate(() => {
+      const chart = document.getElementById("chart");
+      const settings = document.getElementById("comparison-settings");
+      const control = document.getElementById("comparison");
+      const closed = !settings.open;
+      const below = settings.getBoundingClientRect().top >= chart.getBoundingClientRect().bottom;
+      settings.querySelector("summary").click();
+      const opened = settings.open && control.getBoundingClientRect().width > 0;
+      control.value = "independence-worst";
+      control.dispatchEvent(new Event("change"));
+      const switched = [...chart.querySelectorAll(".series-label")]
+        .some(node => node.textContent === "Worst direction");
+      control.value = "opposite";
+      control.dispatchEvent(new Event("change"));
+      settings.open = false;
+      return {closed, below, opened, switched};
+    });
+    assert.deepEqual(comparator, {closed: true, below: true, opened: true, switched: true});
     const intervalScope = await evaluate(() => document.getElementById("robust-readout").textContent);
     assert.doesNotMatch(intervalScope, /radius alone/i);
     assert.match(intervalScope, /prior, working design covariance, and benchmark standard error fixed/);
@@ -92,11 +123,17 @@ async function run() {
     const metroSummary = await evaluate(() => document.getElementById("metro-overlap-review").innerText);
     assert.match(metroSummary, /New Castle County.*0\.359.*0\.0146.*0\.038%.*94\.90%/);
     assert.match(metroSummary, /measured-radius interval for Delaware’s total.*prior-predictive coverage/);
-    const countyPriorGain = await evaluate(() => window.benchmarkAudit.review.metro.countyPriorGain ?? null);
-    if (countyPriorGain !== null) {
-      assert.ok(metroSummary.includes("the gain is " + (100 * countyPriorGain).toFixed(3) + "%"));
+    const metro = await evaluate(() => window.benchmarkAudit.review.metro);
+    if (Number.isFinite(metro.countyPriorGain)) {
+      assert.ok(metroSummary.includes("the gain is " + (100 * metro.countyPriorGain).toFixed(3) + "%"));
     }
-    for (const width of [1280, 390]) {
+    if (Number.isFinite(metro.componentPriorGain)) {
+      assert.match(metroSummary, /0\.434% when using the published outside county counts as separate observations/);
+    }
+    if (Number.isFinite(metro.minimumBlockedCoverage)) {
+      assert.match(metroSummary, /consecutive blocks from the same release, analytic coverage ranges from 84\.35% to 99\.31%/);
+    }
+    for (const width of [1280, 390, 320]) {
       await command("Emulation.setDeviceMetricsOverride", {width, height: 1000, mobile: false, deviceScaleFactor: 1});
       const layout = await evaluate(async () => {
         const direction = document.getElementById("direction");
@@ -132,8 +169,8 @@ async function run() {
         if (index > 0) assert.ok(label.y > layout.labels[index - 1].bottom, width + "px: series labels overlap");
       }
       console.log(width + "px viewport: slider is " + Math.round(layout.gap) + "px above chart, with direct labels visible.");
-      for (const expectedLabel of ["100.00%", "0.00%"]) {
-        const label = await evaluate(async (labelText) => {
+      for (const [mode, expectedLabel] of [["coverage", "<100%"], ["gain", "0.00%"]]) {
+        const label = await evaluate(async (mode) => {
           const select = document.getElementById("direction");
           document.getElementById("target").value = "total";
           document.getElementById("target").dispatchEvent(new Event("change"));
@@ -142,7 +179,7 @@ async function run() {
           const slider = document.getElementById("radius");
           slider.value = slider.max;
           slider.dispatchEvent(new Event("input"));
-          document.getElementById(labelText === "100.00%" ? "show-coverage" : "show-gain").click();
+          document.getElementById("show-" + mode).click();
           await new Promise((resolve) => requestAnimationFrame(resolve));
 
           const chart = document.getElementById("chart");
@@ -158,7 +195,7 @@ async function run() {
             bounds: {left: start.x, top: start.y, right: finish.x, bottom: finish.y},
             view: {width: view.width, height: view.height}
           };
-        }, expectedLabel);
+        }, mode);
         assert.equal(label.radius, "1.000");
         assert.equal(label.text, expectedLabel);
         // The SVG halo is a 3-unit stroke centered on the glyphs.
@@ -169,6 +206,28 @@ async function run() {
         console.log(width + "px viewport, r = " + label.radius + ": " + label.text + " stays inside the SVG.");
       }
     }
+    const possibleCertainty = await evaluate(() => {
+      document.getElementById("show-coverage").click();
+      const row = window.benchmarkAudit.scenarios.find(item =>
+        item.target === "total" && item.direction === "opposite" && item.r === 1);
+      const interval = row.intervals.independent;
+      const chart = document.getElementById("chart");
+      const redraw = () => document.getElementById("radius").dispatchEvent(new Event("input"));
+      const uncertified = chart.querySelector(".point-label").textContent;
+      const analytic = document.querySelector("#interval-table .independent td:nth-of-type(1)").textContent;
+      const simulated = document.querySelector("#interval-table .independent td:nth-of-type(2)").textContent;
+      const actual = {...interval};
+      Object.assign(interval, {coverage: 1, analyticCoverage: 1, analyticCertain: true});
+      redraw();
+      const certified = chart.querySelector(".point-label").textContent;
+      Object.assign(interval, actual);
+      if (!("analyticCertain" in actual)) delete interval.analyticCertain;
+      redraw();
+      return {uncertified, certified, analytic, simulated};
+    });
+    assert.deepEqual(possibleCertainty, {
+      uncertified: "<100%", certified: "100.00%", analytic: "<100%", simulated: "100.00%"
+    });
   } finally {
     socket?.close();
     if (!spawnError && browser.exitCode === null) {

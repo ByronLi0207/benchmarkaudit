@@ -34,7 +34,8 @@ flatten_frontier <- function(scenarios) {
                  explained_share_bound = row$r^2, method = method,
                  independent_gain = row$independentGain, guaranteed_gain = row$guaranteedGain,
                  oracle_gain = row$oracleGain, local_variance = row$localVariance,
-                 robust_weight = row$robustWeight, coverage = item$coverage, width_people = item$length,
+                 robust_weight = row$robustWeight, coverage = item$coverage,
+                 analytic_certain = item$analyticCertain, width_people = item$length,
                  minimum_robust_coverage = if (method == "robust") item$minCoverage else NA_real_,
                  lower_people = if (method == "robust") item$lower else NA_real_,
                  upper_people = if (method == "robust") item$upper else NA_real_)

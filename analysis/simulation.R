@@ -114,7 +114,9 @@ eval_scenario <- function(data, local, target, setup, audit, robust, radius, dir
   intervals <- lapply(specs, function(spec) {
     error <- affine_error(data, target, spec, cross)
     coverage <- normal_coverage(spec$half_width, error$var)
-    list(coverage = coverage, analyticCoverage = coverage,
+    # These scenarios encode even unit radius inside the positive-definite
+    # design set. With a proper prior and nonzero target the error is random.
+    list(coverage = coverage, analyticCoverage = coverage, analyticCertain = FALSE,
          length = 2 * data$unit_multiplier * spec$half_width)
   })
   worst <- affine_error(data, target, robust_spec, robust$worst_cross_cov)

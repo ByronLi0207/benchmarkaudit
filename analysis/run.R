@@ -135,10 +135,13 @@ withheld <- subset(review_acs, target == "withheld_county")
 review <- run_review_comparisons(cchs, seed = seed + 2L, repetitions = repetitions)
 review$partialPartition <- list(county = withheld$withheld_county, overlap = withheld$design_overlap,
                                 varianceGain = withheld$known_covariance_gain)
+review$fixedTruthCoverage <- subset(conditional, target == "area" &
+  truth == "selected_area_plus_15pp" & method == "robust")$analytic_coverage
 metro <- read_acs_metro()
+earlier_metro <- read_acs_metro(path = "inst/extdata/acs_metro_b17001_2019.csv")
 review$metro <- run_review_metro(metro, repetitions, seed + 3L)
-run_review_vintage(metro)
-run_review_refits(cchs, metro, seed + 6L, default_radius)
+run_review_vintage(metro, earlier_metro)
+run_review_refits(cchs, metro, earlier_metro, seed + 6L, default_radius)
 write_report(cchs, observed, sensitivity, unname(summaries), scenarios, simulations,
              conditional, do.call(rbind, witness_rows), do.call(rbind, direction_rows),
              checks, seed, repetitions, default_radius, review)

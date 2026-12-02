@@ -34,6 +34,15 @@ def default_rows(table):
     }
 
 
+def finish_readable(fig, note, source, filename):
+    # Give the larger note its own line above the template's source and credit.
+    layout = fig._layout
+    layout["u"] *= 1.45
+    fig.text(layout["left"], 0.154, "Note: " + note, fontsize=8.6 * layout["u"],
+             color=COLORS["dek"], family=SANS, va="top")
+    finish(fig, note=None, source=source, credit=CREDIT, path=VALIDATION / filename)
+
+
 def coverage_figure(frontier, simulations, area_count):
     simulated = default_rows(simulations)
     independent = simulated["independent"]
@@ -43,7 +52,7 @@ def coverage_figure(frontier, simulations, area_count):
     nominal = float(known["analytic_coverage"])
     radius = float(independent["radius"])
     fig, ax = new_figure(
-        f"Under independence, {percent(p_ind)} of simulated intervals covered the total.",
+        f"Assuming independence, {percent(p_ind)} of simulated intervals covered the total.",
         f"Nominal {percent(nominal, 0)} intervals at synthetic overlap r = {radius:.2f} "
         f"along the cancellation direction, using CCHS margins from {area_count} areas",
         height_px=990,
@@ -51,7 +60,7 @@ def coverage_figure(frontier, simulations, area_count):
         subtitle_chars=85,
     )
     position = ax.get_position()
-    ax.set_position([position.x0, 0.23, position.width, position.y1 - 0.23])
+    ax.set_position([position.x0, 0.275, position.width, position.y1 - 0.275])
     style_axes(ax, grid_axis="y")
     for method, color, linestyle in (
         ("oracle", COLORS["dek"], (0, (4, 3))),
@@ -90,13 +99,12 @@ def coverage_figure(frontier, simulations, area_count):
     ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
     ax.set_xlabel("Sampling-error overlap r", family=SANS, fontsize=12,
                   color=COLORS["dek"], labelpad=10)
-    finish(
+    finish_readable(
         fig,
-        note=(f"Lines are analytic. Dots show coverage in {int(independent['repetitions']):,} "
-              f"prior-predictive draws (seed {independent['seed']})."),
-        source="validation/frontier.csv, simulation.csv, and published_margins.csv.",
-        credit=CREDIT,
-        path=VALIDATION / "hero.png",
+        note=(f"Lines are analytic. Dots use {int(independent['repetitions']):,} "
+              f"draws (seed {independent['seed']})."),
+        source="validation/frontier.csv and simulation.csv.",
+        filename="hero.png",
     )
 
 
@@ -115,9 +123,9 @@ def variance_cover(frontier, area_count):
     )
     style_axes(ax, grid_axis=None)
     x_upper = math.ceil(independent * 10) / 10 + 0.10
-    positions = [0.88, 0.12]
+    positions = [0.76, 0.24]
     bars = ax.barh(
-        positions, [independent, floor], height=0.50,
+        positions, [independent, floor], height=0.44,
         color=[COLORS["neutral"], COLORS["main"]],
     )
     ax.bar_label(
@@ -128,13 +136,12 @@ def variance_cover(frontier, area_count):
     ax.tick_params(axis="y", labelsize=12.5, pad=12, labelcolor=COLORS["ink"])
     ax.set_xticks([])
     ax.set_xlim(0, x_upper)
-    ax.set_ylim(-0.21, 1.23)
-    finish(
+    ax.set_ylim(-0.04, 1.04)
+    finish_readable(
         fig,
-        note="The minimum ranges over covariance directions and overlaps within the budget.",
+        note="The minimum covers all directions and overlaps in the budget.",
         source="validation/frontier.csv and published_margins.csv.",
-        credit=CREDIT,
-        path=VALIDATION / "cover.png",
+        filename="cover.png",
     )
 
 
@@ -155,7 +162,7 @@ def sensitivity_figure(table, area_count):
     original = left.get_position()
     # A shared scale compares total and area scenarios without magnifying small effects.
     width = (original.width - 0.07) / 2
-    bottom = 0.22
+    bottom = 0.275
     height = original.y1 - bottom - 0.04
     left.set_position([original.x0, bottom, width, height])
     right = fig.add_axes([original.x0 + width + 0.07, bottom, width, height], sharey=left)
@@ -205,12 +212,11 @@ def sensitivity_figure(table, area_count):
         xs[0], SAVING_RULE + 0.011, f"{percent(SAVING_RULE, 0)} decision rule",
         color=COLORS["dek"], family=SANS, fontsize=9.5, va="bottom",
     )
-    finish(
+    finish_readable(
         fig,
-        note="The dashed horizontal line marks the illustrative saving required to use the benchmark.",
+        note="The dashed line marks the illustrative width saving required.",
         source="validation/sensitivity.csv and published_margins.csv.",
-        credit=CREDIT,
-        path=VALIDATION / "sensitivity.png",
+        filename="sensitivity.png",
     )
 
 

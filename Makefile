@@ -1,4 +1,5 @@
 R_SCRIPT ?= Rscript
+PYTHON ?= python3
 NODE ?= node
 UV ?= uv
 FIGURE_CACHE ?= $(CURDIR)/.build/uv-cache
@@ -13,6 +14,7 @@ runtime:
 
 test: runtime
 	$(R_SCRIPT) --vanilla tools/test.R
+	$(PYTHON) -B data-raw/test_extract.py
 
 validation: runtime
 	$(R_SCRIPT) --vanilla analysis/run.R

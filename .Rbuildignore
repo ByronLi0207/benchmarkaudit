@@ -1,0 +1,13 @@
+^[.]build$
+^analysis$
+^data-raw$
+^docs$
+^paper$
+^validation$
+^tools$
+^Makefile$
+^runtime[.]lock$
+^CITATION[.]cff$
+^CHANGELOG[.]md$
+^README[.]md$
+^LICENSE$

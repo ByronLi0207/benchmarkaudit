@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stabilize extreme benchmark scales and near-proportional targets, and expose a direct contrast-variance calculation.
+- Support standard R source installation and retain valid negative ACS variance replicates.
+- Compare component and aggregate observations, blocked replicate fits, external calibration and paired width uncertainty.
+- Distinguish analytic coverage from simulation counts and rounded near-certainty in the explorer.
 - Stabilize near-noiseless interval endpoints, tiny innovations and covariance-witness round trips.
 - Add an outside-county prior sensitivity and independent parametric refits with a common coverage target.
 - Expose the overlap direction and installation entry point in the explorer and align the figures with the shared template.

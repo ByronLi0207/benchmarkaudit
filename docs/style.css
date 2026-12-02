@@ -13,6 +13,10 @@
 #chart { display: block; width: 100%; height: auto; }
 #chart .point-label { font-weight: 650; fill: #006699; }
 #chart .series-label { font-size: 12px; }
+#comparison-settings { margin-top: 6px; }
+#comparison-settings summary { width: fit-content; color: var(--link); cursor: pointer; }
+#comparison-settings label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+#comparison-settings select { max-width: 100%; }
 .equation { overflow-x: auto; margin: 0 0 16px; padding: 5px 0; }
 .equation math { font-size: 18px; }
 .radicand { border-top: 1px solid currentColor; padding-top: 1px; }
@@ -24,7 +28,7 @@ tbody tr:last-child th { border-bottom: 1.5px solid var(--ink); }
 abbr[title] { text-decoration: underline dotted; }
 .source-values { display: grid; grid-template-columns: max-content max-content; gap: 3px 26px; margin: 0 0 16px; font-size: 15px; }
 .source-values dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 @media (max-width: 600px) {
   main { padding-top: 18px; }
   .topbar div { flex-wrap: wrap; gap: 4px 16px; }

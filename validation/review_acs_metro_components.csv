@@ -1,0 +1,7 @@
+"target","inputs","outside_counties","known_covariance_gain","interval_width_people"
+"delaware_total","delaware_counties",10,0,10006.7417035942
+"delaware_total","add_metro_total",10,0.0014599039069868,9999.43459504643
+"delaware_total","add_outside_counties",10,0.00434376403996406,9984.98458855276
+"new_castle_county","delaware_counties",10,0,7967.61836200068
+"new_castle_county","add_metro_total",10,0.00014407770748992,7967.04436323095
+"new_castle_county","add_outside_counties",10,0.0023635766089054,7958.19675333916

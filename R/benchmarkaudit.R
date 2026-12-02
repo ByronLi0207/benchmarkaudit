@@ -145,6 +145,23 @@ audit_inputs <- function(local, weights, benchmark_se, target, radius) {
 
 binary_unit <- function(x) 2^min(1023, floor(log2(x)))
 
+# Evaluate a product over two scales when an intermediate quotient overflows.
+product_ratio <- function(a, b, c, d = 1) {
+  if (a == 0 || b == 0) return(0)
+  if (!is.finite(b)) return(a * b)
+  values <- c(a, b, c, d)
+  scales <- vapply(abs(values), binary_unit, numeric(1))
+  fraction <- values / scales
+  factor <- (fraction[1] * fraction[2]) / (fraction[3] * fraction[4])
+  adjustment <- binary_unit(abs(factor))
+  power <- sum(log2(scales) * c(1, 1, -1, -1)) + log2(adjustment)
+  if (power > 1023) return(sign(factor) * Inf)
+  if (power < -1075) return(0)
+  mantissa <- factor / adjustment
+  if (power == -1075) mantissa <- mantissa / 2
+  mantissa * 2^max(-1074, power)
+}
+
 central_normal_cutoff <- function(level) {
   if (level < sqrt(.Machine$double.eps)) {
     # The inverse central normal probability is linear to relative double
@@ -177,6 +194,31 @@ compensated_dot <- function(left, right) {
     total <- next_total
   }
   total + correction
+}
+
+# Remove the component of a target in the loading direction without
+# subtracting a rounded scalar multiple of the loading.
+anchor_residual <- function(target, loading, pivot) {
+  target_unit <- binary_unit(max(abs(target)))
+  scaled_target <- target / target_unit
+  scaled_loading <- loading / binary_unit(abs(loading[pivot]))
+  anchor <- scaled_loading[pivot]
+  vapply(seq_along(target), function(i) {
+    cross <- compensated_dot(c(scaled_target[i], -scaled_target[pivot]),
+                             c(anchor, scaled_loading[i]))
+    (cross / anchor) * target_unit
+  }, numeric(1))
+}
+
+conditional_target_variance <- function(local, target, loading, coordinates, noise_share) {
+  projected <- posterior_coordinates(local, target)
+  coordinate_sd <- norm2(coordinates)
+  if (coordinate_sd == 0 || !any(target != 0)) return(sum(projected^2))
+  direction <- coordinates / coordinate_sd
+  residual <- anchor_residual(target, loading, which.max(abs(loading)))
+  orthogonal <- posterior_coordinates(local, residual)
+  orthogonal <- orthogonal - inner(orthogonal, direction) * direction
+  norm2(c(orthogonal, noise_share * inner(projected, direction)))^2
 }
 
 sampling_schur <- function(design_cov, design_factor, cross_cov, benchmark_se,
@@ -227,13 +269,17 @@ sampling_schur <- function(design_cov, design_factor, cross_cov, benchmark_se,
   list(noise = noise, overlap = projected / s, unit = unit, adjustment = adjustment)
 }
 
-update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov) {
+update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov, target = NULL) {
   local <- current_local_fit(local)
   area_names <- benchmark_inputs(local, weights, benchmark_se)
   n <- length(local$mean)
   finite_vector(benchmark, "benchmark", 1L)
   finite_vector(cross_cov, "cross_cov", n)
   area_names <- area_order(local = area_names, cross_cov = names(cross_cov))
+  if (!is.null(target)) {
+    finite_vector(target, "target", n)
+    area_names <- area_order(local = area_names, target = names(target))
+  }
 
   D <- local$design_cov
   difference <- sampling_schur(D, local$design_factor, cross_cov, benchmark_se)
@@ -255,6 +301,10 @@ update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov)
   loading <- weights - adjustment
   duplicate <- exact_sum || (noise == 0 && all(loading == 0))
   if (duplicate) {
+    if (!is.finite(observed)) {
+      weights <- weights * unit
+      observed <- benchmark
+    }
     expected <- inner(weights, local$y)
     if (abs(observed - expected) >
         64 * .Machine$double.eps * max(abs(observed), sum(abs(weights * local$y)))) {
@@ -267,8 +317,10 @@ update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov)
     if (!is.null(area_names)) {
       dimnames(posterior_cov) <- list(area_names, area_names)
     }
-    return(list(mean = posterior_mean, cov = posterior_cov, innovation = 0,
-                innovation_variance = 0, overlap = 1, duplicate = TRUE))
+    result <- list(mean = posterior_mean, cov = posterior_cov, innovation = 0,
+                   innovation_variance = 0, overlap = 1, duplicate = TRUE)
+    if (!is.null(target)) result$target_variance <- sum(posterior_coordinates(local, target)^2)
+    return(result)
   }
 
   noise_sd <- sqrt(noise) * covariance_unit_ratio
@@ -281,18 +333,40 @@ update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov)
   projection <- drop(local$posterior_factor %*% standardized)
   # A small innovation can be the rounding remainder of the individual
   # products. Accumulate the complete signed expression before rounding.
-  residual <- compensated_dot(c(observed, -adjustment, -loading), c(1, local$y, local$mean))
+  residual <- if (is.finite(observed)) {
+    compensated_dot(c(observed, -adjustment, -loading), c(1, local$y, local$mean))
+  } else Inf
+  if (is.finite(residual)) {
+    innovation <- residual * unit
+    residual_unit <- 1
+  } else {
+    innovation <- compensated_dot(c(benchmark, -unit * adjustment, -unit * loading),
+                                  c(1, local$y, local$mean))
+    residual <- innovation
+    residual_unit <- unit
+  }
   factor <- local$posterior_factor - tcrossprod(projection, standardized)
-  cov <- tcrossprod(factor) + tcrossprod((noise_sd / innovation_sd) * projection)
-  mean <- local$mean + projection * (residual / innovation_sd)
+  noise_share <- noise_sd / innovation_sd
+  cov <- tcrossprod(factor) + tcrossprod(noise_share * projection)
+  residual_score <- (residual / innovation_sd) / residual_unit
+  change <- if (is.finite(residual_score) &&
+                (abs(residual_score) >= .Machine$double.xmin || residual == 0)) {
+    projection * residual_score
+  } else {
+    vapply(projection, product_ratio, numeric(1), b = residual, c = innovation_sd, d = residual_unit)
+  }
+  mean <- local$mean + change
   names(mean) <- area_names
   if (!is.null(area_names)) {
     dimnames(cov) <- list(area_names, area_names)
   }
-  list(mean = mean, cov = cov, innovation = residual * unit,
-       innovation_variance = (innovation_sd * unit)^2,
-       overlap = if (noise == 0) 1 else min(1, difference$overlap),
-       duplicate = FALSE)
+  result <- list(mean = mean, cov = cov, innovation = innovation,
+                 innovation_variance = (innovation_sd * unit)^2,
+                 overlap = if (noise == 0) 1 else min(1, difference$overlap), duplicate = FALSE)
+  if (!is.null(target)) {
+    result$target_variance <- conditional_target_variance(local, target, loading, coordinates, noise_share)
+  }
+  result
 }
 
 target_geometry <- function(local, weights, benchmark_se, target) {
@@ -305,9 +379,14 @@ target_geometry <- function(local, weights, benchmark_se, target) {
   alpha <- inner(benchmark_coordinates, target_coordinates)
   direction <- drop(local$design_projection %*% target_coordinates)
   scaled_norm <- norm2(direction)
-  zero_gain_radius <- abs(alpha) / benchmark_se / scaled_norm
+  zero_gain_radius <- if (alpha == 0) 0 else abs(alpha) / benchmark_se / scaled_norm
   if (length(target) == 1L) {
     zero_gain_radius <- abs(weights) * sqrt(local$design_cov[1, 1]) / benchmark_se
+  }
+  if (zero_gain_radius > 1) {
+    aggregate_variance <- inner(weights, local$design_cov %*% weights)
+    if (is.finite(aggregate_variance) && aggregate_variance >= 0 &&
+        benchmark_se == sqrt(aggregate_variance)) zero_gain_radius <- 1
   }
   list(variance = variance, alpha = alpha, direction = direction,
        target_coordinates = target_coordinates, benchmark_coordinates = benchmark_coordinates,
@@ -320,7 +399,7 @@ trust_region_minimum <- function(M, d, radius) {
   if (!any(d != 0) || scale == 0) {
     return(rep(0, length(d)))
   }
-  spectrum <- eigen((radius / scale) * M, symmetric = TRUE)
+  spectrum <- eigen((radius * M) / scale, symmetric = TRUE)
   eigenvalues <- pmax(spectrum$values, 0)
   rhs <- drop(crossprod(spectrum$vectors, d / scale))
   coefficients <- function(penalty) rhs / (eigenvalues + penalty)
@@ -375,16 +454,20 @@ multivariate_minimum <- function(local, weights, benchmark_se, geometry,
                                  radius, independent_gain) {
   s <- benchmark_se
   target_unit <- geometry$target_coordinates / sqrt(geometry$variance)
-  benchmark_coord <- geometry$benchmark_coordinates / s
+  benchmark_sd <- norm2(c(s, geometry$benchmark_coordinates))
+  benchmark_coord <- geometry$benchmark_coordinates / benchmark_sd
+  noise_share <- s / benchmark_sd
   alpha <- inner(target_unit, benchmark_coord)
-  b <- drop(local$design_projection %*% target_unit)
-  q <- drop(local$design_projection %*% benchmark_coord)
-  P <- tcrossprod(local$design_complement)
-  Q0 <- 1 + sum(benchmark_coord^2)
+  b <- noise_share * drop(local$design_projection %*% target_unit)
+  q <- noise_share * drop(local$design_projection %*% benchmark_coord)
+  P <- tcrossprod(noise_share * local$design_complement)
+  Q0 <- noise_share^2 + sum(benchmark_coord^2)
   zero <- rep(0, length(weights))
-  scaled_sum <- drop(local$design_factor %*% weights) / s
-  scaled_sum_norm <- norm2(scaled_sum)
-  radial <- (scaled_sum / scaled_sum_norm) * min(radius, scaled_sum_norm, 1 / scaled_sum_norm)
+  sum_direction <- drop(local$design_factor %*% weights)
+  sum_sd <- norm2(sum_direction)
+  radial <- if (sum_sd > 0 && s > 0) {
+    (sum_direction / sum_sd) * min(radius, sum_sd / s, s / sum_sd)
+  } else zero
   # Keep the numerator as a projection of the residual loading. Evaluate the
   # denominator in factored form so it stays nonnegative near the unit sphere.
   evaluate <- function(x, gain) {
@@ -393,8 +476,8 @@ multivariate_minimum <- function(local, weights, benchmark_se, geometry,
       x <- x * (radius / x_norm)
       x_norm <- norm2(x)
     }
-    loading <- benchmark_coord - drop(crossprod(local$design_projection, x))
-    denominator <- max(0, 1 - x_norm) * (1 + x_norm) + sum(loading^2)
+    loading <- benchmark_coord - noise_share * drop(crossprod(local$design_projection, x))
+    denominator <- noise_share^2 * max(0, 1 - x_norm) * (1 + x_norm) + sum(loading^2)
     numerator <- inner(target_unit, loading)^2
     if (denominator <= 0) {
       return(list(point = x, gain = Inf, value = Inf))
@@ -477,16 +560,17 @@ benchmark_audit <- function(local, weights, benchmark_se, target, radius) {
   L <- t(local$design_factor)
   benchmark_sd <- norm2(c(s, geometry$benchmark_coordinates))
   target_unit <- geometry$target_coordinates / sqrt(variance)
-  independent_gain <- inner(target_unit, geometry$benchmark_coordinates / benchmark_sd)^2
+  independent_gain <- min(1, inner(target_unit, geometry$benchmark_coordinates / benchmark_sd)^2)
   zero_gain_radius <- geometry$zero_gain_radius
   zero_gain_feasible <- zero_gain_radius <= 1
-  witness <- sign(geometry$alpha) * zero_gain_radius * geometry$direction / geometry$scaled_norm
+  direction <- if (zero_gain_radius == 0) numeric(length(target)) else
+    geometry$direction / geometry$scaled_norm
 
   x <- rep(0, length(target))
   gain <- independent_gain
   residual <- 0
   if (zero_gain_radius <= radius) {
-    x <- witness
+    x <- sign(geometry$alpha) * zero_gain_radius * direction
     gain <- 0
   } else if (radius > 0 && independent_gain > 0) {
     if (length(target) == 1L) {
@@ -502,9 +586,12 @@ benchmark_audit <- function(local, weights, benchmark_se, target, radius) {
   }
 
   zero_gain_witness <- if (zero_gain_feasible) {
+    witness <- sign(geometry$alpha) * zero_gain_radius * direction
     encode_cross_covariance(local, weights, benchmark_se, witness)
   } else {
-    drop(benchmark_se * (L %*% witness))
+    # The cross-covariance itself is independent of s. Form it directly when
+    # normalizing by a tiny benchmark error would overflow its radius.
+    drop((unit * (geometry$alpha / geometry$scaled_norm)) * (L %*% direction))
   }
   worst_cross_cov <- encode_cross_covariance(local, weights, benchmark_se, x)
   names(zero_gain_witness) <- names(worst_cross_cov) <- area_names
@@ -537,19 +624,16 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
   independent_weight <- (correlation * target_sd) / benchmark_sd
   pivot <- which.max(abs(working_weights))
   knot <- target[pivot] / working_weights[pivot]
-  scaled_target <- target / binary_unit(max(abs(target)))
-  proportional <- is.finite(knot) && knot != 0 && all(vapply(seq_along(target), function(i) {
-    compensated_dot(c(scaled_target[i], -scaled_target[pivot]),
-                    c(working_weights[pivot], working_weights[i])) == 0
-  }, logical(1)))
+  contrast <- if (is.finite(knot) && knot != 0) anchor_residual(target, working_weights, pivot)
+  proportional <- !is.null(contrast) && all(contrast == 0)
   target_loading <- function(weight) {
     # Applying the rounded reciprocal to the weights need not multiply back
     # exactly. Preserve zero loading at the proportional-target kink.
     if (proportional) return((1 - weight / knot) * target)
     target - weight * working_weights
   }
-  risk <- function(weight) {
-    posterior <- posterior_coordinates(local, target_loading(weight))
+  risk <- function(weight, loading = target_loading(weight)) {
+    posterior <- posterior_coordinates(local, loading)
     # L' A' (t - lambda * w) = L^(-1) V (t - lambda * w).
     design <- drop(local$design_projection %*% posterior)
     noise <- abs(weight) * s
@@ -575,9 +659,26 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
       }
       weight <- knot * fraction
     } else if (radius > 0) {
-      objective <- function(fraction) risk(fraction * independent_weight)$sd
-      optimum <- stats::optimize(objective, c(0, 2), tol = 1e-12)
-      candidates <- independent_weight * c(0, optimum$minimum, 2)
+      # Near cancellation, parameterize on the scale of the remaining
+      # contrast. Searching around a coefficient of order one can stop many
+      # contrast widths away from the optimum.
+      knot_risk <- if (is.null(contrast)) Inf else risk(knot, contrast)$sd
+      candidates <- if (knot_risk < target_sd / 2) {
+        contrast_sd <- norm2(posterior_coordinates(local, contrast))
+        # Since risk is at least the posterior SD of the residual loading,
+        # the triangle inequality brackets every improving displacement.
+        bound <- (knot_risk + contrast_sd) / norm2(geometry$benchmark_coordinates)
+        objective <- function(fraction) {
+          offset <- fraction * bound
+          risk(knot + offset, contrast - offset * working_weights)$sd
+        }
+        optimum <- stats::optimize(objective, c(-1, 1), tol = 1e-12)
+        c(0, independent_weight, knot, knot + bound * optimum$minimum)
+      } else {
+        objective <- function(fraction) risk(fraction * independent_weight)$sd
+        optimum <- stats::optimize(objective, c(0, 2), tol = 1e-12)
+        independent_weight * c(0, optimum$minimum, 2)
+      }
       weight <- candidates[which.min(vapply(candidates, function(x) risk(x)$sd, numeric(1)))]
     }
   }
@@ -594,12 +695,19 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
   names(worst_cross_cov) <- area_names
   center <- inner(target, local$mean)
   if (weight != 0) {
-    center <- if (proportional) {
+    observed <- benchmark / unit
+    center <- if (!is.finite(observed)) {
+      inner(target_loading(weight), local$mean) + product_ratio(weight, benchmark, unit)
+    } else if (proportional) {
       fraction <- weight / knot
-      benchmark_target <- target[pivot] * ((benchmark / unit) / working_weights[pivot])
-      compensated_dot(c(1 - fraction, fraction), c(center, benchmark_target))
+      benchmark_target <- target[pivot] * (observed / working_weights[pivot])
+      if (is.finite(benchmark_target)) {
+        compensated_dot(c(1 - fraction, fraction), c(center, benchmark_target))
+      } else {
+        (1 - fraction) * center + product_ratio(weight, benchmark, unit)
+      }
     } else {
-      compensated_dot(c(target_loading(weight), weight), c(local$mean, benchmark / unit))
+      compensated_dot(c(target_loading(weight), weight), c(local$mean, observed))
     }
   }
   half_width <- central_normal_cutoff(level) * sd
