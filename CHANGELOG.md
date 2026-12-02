@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Build under a UTF-8 locale so figure text and demo labels are identical when `make all` runs from a C-locale shell.
 - Recompute narrow interval risk from returned coefficients and preserve centers through cancellation.
 - Compare benchmark-only and regional rules across calibration cohorts and report raw and effective overlap inclusion.
 - Bundle the public-margin example, separate package installation from the analysis runtime pin, and expose explicit joint replicate shrinkage.

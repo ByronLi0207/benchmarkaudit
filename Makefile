@@ -6,6 +6,14 @@ PYTHON_INSTALL ?= $(CURDIR)/.build/uv-python
 FIGURE_PYTHON := $(shell sed -n 's/^FIGURE_PYTHON=//p' runtime.lock)
 PYTHON ?= $(UV) run --no-project --python "$(FIGURE_PYTHON)" python
 UV_ENV = UV_CACHE_DIR="$(FIGURE_CACHE)" UV_PYTHON_INSTALL_DIR="$(PYTHON_INSTALL)"
+# Figure text and demo labels contain non-ASCII characters (degree sign,
+# middle dot). Build under a UTF-8 locale even when the calling shell uses
+# the C locale, so rebuilt outputs match the committed ones.
+UTF8_LOCALE := $(shell locale -a 2>/dev/null | grep -i -m1 -E '^en_US\.utf-?8$$' || locale -a 2>/dev/null | grep -i -m1 -E '^C\.utf-?8$$')
+ifneq ($(UTF8_LOCALE),)
+export LC_ALL := $(UTF8_LOCALE)
+endif
+
 .DEFAULT_GOAL := all
 .NOTPARALLEL:
 .PHONY: all runtime test validation verify-demo demo-report figures package check install archive-check browser-check release-check
