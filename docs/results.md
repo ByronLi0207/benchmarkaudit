@@ -4,18 +4,16 @@
 
 ## Compare two overlap bounds
 
-Use curl 7.83 or later to download the British Columbia example. If the
-filename is taken, curl saves a numbered copy. The command passes the saved
-path to R and compares two [overlap bounds](#choosing-an-overlap-bound).
+Download the British Columbia example and compare two
+[overlap bounds](#choosing-an-overlap-bound).
 
 ```sh
-example_csv=$(curl -fsSL --no-clobber -o benchmarkaudit-regional-example.csv -w '%{filename_effective}' https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv) &&
+curl -fL -o regional-example.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv
 Rscript --vanilla -e '
 library(benchmarkaudit)
-path <- commandArgs(TRUE)[1]
-print(audit_table(path, 2719800, 29566.87, radius = 0.6))
-print(audit_table(path, 2719800, 29566.87, radius = 1))
-' "$example_csv"
+print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6))
+print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 1))
+'
 ```
 
 See the [width comparison](#how-much-narrower-is-the-interval) for the results.
@@ -31,14 +29,14 @@ standard error. [ACS technical documentation](https://www2.census.gov/programs-s
 Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
 use `print(result, details = TRUE)`.
 
-Run this in the same shell after [downloading the example CSV](#compare-two-overlap-bounds).
+Run this in the same folder after [downloading the example CSV](#compare-two-overlap-bounds).
 
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
-result <- audit_table(commandArgs(TRUE)[1], 2719800, 29566.87, radius = 0.6)
+result <- audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6)
 print(result, details = TRUE)
-' "$example_csv"
+'
 ```
 
 ## Audit published ACS margins
