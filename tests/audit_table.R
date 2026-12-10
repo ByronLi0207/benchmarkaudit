@@ -73,6 +73,21 @@ check(large_center$comparison$width / (2 * qnorm(0.975) * 2e-162),
 check(large_center$width_reduction, 1 - sqrt(0.8))
 cat("PASS table compares widths and keeps zero-gain diagnostics in the detailed printout\n")
 
+test_matching_totals_print_model_choice <- function() {
+  matched <- audit_table(regions, sum(regions$estimate), 80, radius = 1)
+  output <- capture.output(print(matched))
+  stopifnot(output[1] == paste("The regional sum equals the benchmark estimate.",
+                              "Check for prior benchmarking."),
+            output[2] == "At overlap radius 1, the model selects the direct total.")
+
+  distinct <- audit_table(regions, sum(regions$estimate) + 0.00001, 80, radius = 1)
+  output <- capture.output(print(distinct))
+  stopifnot(output[1] == "At overlap radius 1, use the direct total.",
+            !any(grepl("Check for prior benchmarking", output, fixed = TRUE)))
+}
+test_matching_totals_print_model_choice()
+cat("PASS matching point estimates prompt a check for prior benchmarking\n")
+
 check_discrepant_totals <- function() {
   path <- tempfile(fileext = ".csv")
   on.exit(unlink(path))
@@ -189,6 +204,19 @@ table_error(audit_table(data.frame(estimate = 1200, se = 0), total, 40, radius),
 table_error(audit_table(data.frame(estimate = 1200, SE = 30, se = 40), total, 40, radius),
             "header", "column 'se'")
 cat("PASS table input handles spreadsheet CSVs and reports bad fields\n")
+
+test_report_preamble_points_to_header <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  writeLines(c("Filename:  sahie_2024.csv", "",
+               "Model-based Small Area Health Insurance Estimates, 2024",
+               "area,estimate,moe", "48001,6620,595"), path)
+  table_error(audit_table(path, 6620, 500, radius = 1), path, "line 1", "column 1",
+              "expected a CSV header with estimate and either se or moe",
+              "remove any report text above the header")
+}
+test_report_preamble_points_to_header()
+cat("PASS a report preamble points to the expected CSV header\n")
 
 check_canonical_area_ids <- function() {
   path <- tempfile(fileext = ".csv")

@@ -77,6 +77,11 @@ read_audit_csv <- function(path) {
   width <- lengths(fields)
   mismatch <- which(width != length(header))[1L]
   if (!is.na(mismatch)) {
+    if (length(header) == 1L) {
+      audit_table_error(csv_line(line_numbers[1L]), 1L,
+                        paste("expected a CSV header with estimate and either se or moe;",
+                              "remove any report text above the header"))
+    }
     location <- csv_line(line_numbers[mismatch])
     if (width[mismatch] < length(header)) {
       column <- tolower(trim_audit_field(header[width[mismatch] + 1L]))
@@ -257,6 +262,7 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
   result <- structure(list(audit = audit, interval = interval, comparison = comparison,
                            radius = radius, width_reduction = (se - interval$sd) / se),
                       class = "benchmarkaudit_table")
+  if (total == benchmark) attr(result, "totals_match") <- TRUE
 
   # The difference has its largest SE at correlation -radius.
   # Scale before squaring, or before subtracting if the raw gap overflowed.
@@ -319,6 +325,10 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
   }
   if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) {
     cat("The totals are far apart. Check the period and coverage before choosing a total.\n")
+  } else if (isTRUE(attr(x, "totals_match", exact = TRUE))) {
+    cat("The regional sum equals the benchmark estimate. Check for prior benchmarking.\n")
+    cat("At overlap radius ", format(x$radius, trim = TRUE),
+        ", the model selects ", choice, ".\n", sep = "")
   } else {
     cat("At overlap radius ", format(x$radius, trim = TRUE), ", use ", choice, ".\n", sep = "")
   }

@@ -65,7 +65,10 @@ model and assumed bound. Their widths are based on the model's standard
 errors before rounding the endpoints.
 
 The default printout compares the three intervals and reports the reduction
-in width from the direct interval to the adopted interval. If the totals differ
+in width from the direct interval to the adopted interval. When the point
+estimates match, it asks you to check whether the regional series was already
+benchmarked. Matching point estimates alone give no information about the
+error covariance. If the totals differ
 by more than three times the largest standard error of their difference under
 the overlap bound, the printout asks you to check the period and coverage
 before choosing a total. The variance reduction lower bound refers to updates
