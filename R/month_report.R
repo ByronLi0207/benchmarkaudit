@@ -1,4 +1,4 @@
-write_month_report <- function(report, output, csv) {
+write_month_report <- function(report, output, csv, release_inputs = NULL) {
   temporary <- tempfile(".month-", tmpdir = dirname(output))
   on.exit(unlink(temporary))
   if (csv) {
@@ -7,7 +7,9 @@ write_month_report <- function(report, output, csv) {
     quote_csv <- function(values) paste0('"', gsub('"', '""', values, fixed = TRUE), '"')
     columns <- lapply(report, function(values) {
       if (is.numeric(values)) {
-        return(formatC(values, width = 1L, digits = 15L, format = "g", decimal.mark = "."))
+        formatted <- formatC(values, width = 1L, digits = 15L, format = "g", decimal.mark = ".")
+        formatted[is.na(values)] <- ""
+        return(formatted)
       }
       quote_csv(values)
     })
@@ -16,10 +18,20 @@ write_month_report <- function(report, output, csv) {
     writeLines(enc2utf8(c(header, records)), temporary, useBytes = TRUE)
   } else {
     format_number <- function(values) format(values, digits = 8L, trim = TRUE, decimal.mark = ".")
-    report[["Model interval"]] <- paste(format_number(report[["Interval lower"]]), "to",
-                                        format_number(report[["Interval upper"]]))
-    report <- report[c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE", "Model choice",
-                       "Review status", "Model estimate", "Model interval", "Checks to complete")]
+    if (is.null(release_inputs)) {
+      title <- "# Monthly health review"
+      notes <- c("Estimates and intervals are in people. Input margins are 90% and model intervals are 95%.",
+                 "The model assumes zero covariance between county errors.")
+      report[["Model interval"]] <- paste(format_number(report[["Interval lower"]]), "to",
+                                          format_number(report[["Interval upper"]]))
+      report <- report[c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE", "Model choice",
+                         "Review status", "Model estimate", "Model interval", "Checks to complete")]
+    } else {
+      title <- "# Monthly health release"
+      release <- month_release_markdown(report, release_inputs)
+      report <- release$table
+      notes <- release$notes
+    }
     markdown_row <- function(values) paste0("| ", paste(values, collapse = " | "), " |")
     columns <- lapply(report, function(values) {
       if (is.numeric(values)) return(format_number(values))
@@ -33,9 +45,7 @@ write_month_report <- function(report, output, csv) {
                vapply(seq_len(nrow(report)), function(i) {
                  markdown_row(vapply(columns, `[`, character(1), i))
                }, character(1)))
-    notes <- c("Estimates and intervals are in people. Input margins are 90% and model intervals are 95%.",
-               "The model assumes zero covariance between county errors.")
-    writeLines(enc2utf8(c("# Monthly health review", "", notes, "", table)),
+    writeLines(enc2utf8(c(title, "", notes, "", table)),
                temporary, useBytes = TRUE)
   }
   if (!file.rename(temporary, output)) {
@@ -43,7 +53,7 @@ write_month_report <- function(report, output, csv) {
   }
 }
 
-audit_month <- function(counties, states, output) {
+audit_month <- function(counties, states, output, sources = NULL) {
   if (!is.character(output) || length(output) != 1L || is.na(output) ||
       !grepl("\\.(csv|md)$", ascii_tolower(output))) {
     stop("Give the output file a .csv or .md extension.", call. = FALSE)
@@ -52,8 +62,13 @@ audit_month <- function(counties, states, output) {
   if (!dir.exists(dirname(output)) || dir.exists(output)) {
     stop("Cannot write ", output, ". Choose a file in an existing folder.", call. = FALSE)
   }
+  if (!is.null(sources) && (!is.character(sources) || length(sources) != 1L || is.na(sources))) {
+    stop("Give sources as the path to one CSV file.", call. = FALSE)
+  }
   input <- read_month_inputs(counties, states)
-  if (file.exists(output) && normalizePath(output) %in% normalizePath(c(counties, states))) {
+  selection <- if (!is.null(sources)) read_month_sources(sources, input$state, states)
+  paths <- c(counties, states, sources)
+  if (file.exists(output) && normalizePath(output) %in% normalizePath(paths)) {
     stop("Choose an output file that differs from the input files.", call. = FALSE)
   }
   county <- input$county
@@ -68,7 +83,8 @@ audit_month <- function(counties, states, output) {
       audit_table(data.frame(estimate = county_rows$ESTIMATE_N, moe = county_rows$MOE90_N),
                   state_row$ESTIMATE_N, state_se, radius = state_row$RADIUS),
       error = function(error) {
-        audit_table_error(state$rows[i], "'ESTIMATE_N' or 'MOE90_N'", conditionMessage(error))
+        columns <- sQuote(state$labels[c("ESTIMATE_N", "MOE90_N")], q = FALSE)
+        audit_table_error(state$rows[i], paste(columns, collapse = " or "), conditionMessage(error))
       }
     )
     review <- audit_row(comparison, units = "people",
@@ -103,7 +119,16 @@ audit_month <- function(counties, states, output) {
     ))
   })
   report <- do.call(rbind, rows)
-  write_month_report(report, output, endsWith(ascii_tolower(output), ".csv"))
+  csv <- endsWith(ascii_tolower(output), ".csv")
+  if (!is.null(selection)) {
+    release <- month_release(report, state$data, selection)
+    write_month_report(release, output, csv, release_inputs = paths)
+    ready <- sum(release[["Release status"]] == "Ready to publish")
+    cat(ready, " of ", nrow(release), " groups ready to publish. ", nrow(release) - ready,
+        " need review.\nWrote ", output, "\n", sep = "")
+    return(invisible(release))
+  }
+  write_month_report(report, output, csv)
 
   pending <- report[["Review status"]] == "Review needed"
   cat(sum(pending), " of ", nrow(report), " groups need review.\n", sep = "")

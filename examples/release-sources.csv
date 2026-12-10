@@ -1,0 +1,8 @@
+release_month,state_fips,measure,population,source
+2026-10,40,Uninsured,People under 65,model
+2026-10,40,Medicaid,People under 65,model
+2026-10,48,Uninsured,People under 65,published state
+2026-10,48,Medicaid,People under 65,
+2026-11,40,Uninsured,People under 65,model
+2026-11,48,Uninsured,People under 65,published state
+2026-11,48,Medicaid,People under 65,published state

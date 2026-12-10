@@ -1,4 +1,4 @@
-month_period <- function(values, rows) {
+month_period <- function(values, rows, column) {
   normalized <- rep(NA_character_, length(values))
   monthly <- grepl("^[0-9]{4}-[0-9]{2}$", values)
   month_dates <- as.Date(paste0(values[monthly], "-01"), format = "%Y-%m-%d")
@@ -15,7 +15,7 @@ month_period <- function(values, rows) {
   }
   invalid <- match(TRUE, is.na(normalized))
   if (!is.na(invalid)) {
-    audit_table_error(rows[invalid], "'PERIOD'",
+    audit_table_error(rows[invalid], column,
                       "enter a valid date as YYYY-MM, YYYY-MM-DD, YYYY/MM/DD, or MM/DD/YYYY")
   }
   normalized
@@ -38,94 +38,126 @@ month_option <- function(values, rows, column, choices) {
   values
 }
 
+month_columns <- function(input, required, aliases = character()) {
+  headers <- trim_audit_field(names(input$data))
+  columns <- ascii_toupper(headers)
+  for (alias in names(aliases)) columns[columns == alias] <- aliases[[alias]]
+  indices <- vapply(required, function(column) {
+    matches <- which(columns == column)
+    if (!length(matches)) {
+      audit_table_error(input$header, sQuote(column, q = FALSE),
+                        paste("required column is missing. Please add a", column, "column"))
+    }
+    if (length(matches) > 1L) {
+      audit_table_error(input$header, sQuote(column, q = FALSE),
+                        paste("duplicate column. Please keep one", column, "column"))
+    }
+    matches
+  }, integer(1))
+  data <- input$data[indices]
+  names(data) <- required
+  labels <- required
+  used_alias <- ascii_toupper(headers[indices]) != required
+  labels[used_alias] <- headers[indices[used_alias]]
+  list(data = data, labels = stats::setNames(labels, required))
+}
+
+month_key_aliases <- c(RELEASE_MONTH = "PERIOD", STATE_FIPS = "STATEFP",
+                       MEASURE = "INDICATOR", POPULATION = "UNIVERSE")
+month_group_columns <- c("PERIOD", "STATEFP", "INDICATOR", "UNIVERSE")
+
+month_keys <- function(keys, rows, labels) {
+  for (column in names(keys)) {
+    values <- stringi::stri_trans_nfc(trim_audit_field(keys[[column]]))
+    missing <- match(TRUE, is.na(values) | !nzchar(values))
+    if (!is.na(missing)) {
+      audit_table_error(rows[missing], sQuote(labels[[column]], q = FALSE),
+                        paste("enter the original", labels[[column]], "key"))
+    }
+    keys[[column]] <- values
+  }
+  keys$PERIOD <- month_period(keys$PERIOD, rows, sQuote(labels[["PERIOD"]], q = FALSE))
+  keys
+}
+
+month_group_key <- function(keys) {
+  if (!nrow(keys)) return(character())
+  do.call(paste, c(unname(keys[month_group_columns]), sep = "\r"))
+}
+
+month_group_label <- function(labels) {
+  sQuote(paste(labels[month_group_columns], collapse = ", "), q = FALSE)
+}
+
 read_month_table <- function(path, state = FALSE) {
-  group_columns <- c("PERIOD", "STATEFP", "INDICATOR", "UNIVERSE")
   key_columns <- c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE")
   required <- c(key_columns, "ESTIMATE_N", "MOE90_N")
   if (state) {
     required <- c(required, "COUNTY_CALIBRATED", "COUNTY_ERROR_ASSUMPTION",
                   "COUNTY_ERROR_BASIS", "RADIUS", "RADIUS_BASIS")
   }
+  aliases <- c(month_key_aliases, COUNT_PEOPLE = "ESTIMATE_N", MARGIN90_PEOPLE = "MOE90_N",
+               stats::setNames("GEOID", if (state) "STATE_GEOID" else "COUNTY_FIPS"))
   input <- read_audit_csv(path, required_columns = required, raw_values = TRUE)
-  columns <- ascii_toupper(trim_audit_field(names(input$data)))
-  for (column in required) {
-    count <- sum(columns == column)
-    if (count == 0L) {
-      audit_table_error(input$header, sQuote(column, q = FALSE),
-                        paste("required column is missing. Please add a", column, "column"))
-    }
-    if (count > 1L) {
-      audit_table_error(input$header, sQuote(column, q = FALSE),
-                        paste("duplicate column. Please keep one", column, "column"))
-    }
-  }
-  data <- input$data[match(required, columns)]
-  names(data) <- required
-  keys <- data[key_columns]
-  for (column in key_columns) {
-    values <- stringi::stri_trans_nfc(trim_audit_field(keys[[column]]))
-    missing <- match(TRUE, is.na(values) | !nzchar(values))
-    if (!is.na(missing)) {
-      audit_table_error(input$rows[missing], sQuote(column, q = FALSE),
-                        paste("enter the original", column, "key"))
-    }
-    keys[[column]] <- values
-  }
-  keys$PERIOD <- month_period(keys$PERIOD, input$rows)
-  key <- do.call(paste, c(unname(keys[group_columns]), sep = "\r"))
+  table <- month_columns(input, required, aliases)
+  data <- table$data
+  labels <- table$labels
+  keys <- month_keys(data[key_columns], input$rows, labels)
+  key <- month_group_key(keys)
   unique_key <- if (state) key else paste(key, keys$GEOID, sep = "\r")
   duplicate <- anyDuplicated(unique_key)
   if (duplicate) {
     first <- match(unique_key[duplicate], unique_key)
-    column <- if (state) "'PERIOD, STATEFP, INDICATOR, UNIVERSE'" else "'GEOID'"
+    column <- if (state) month_group_label(labels) else sQuote(labels[["GEOID"]], q = FALSE)
     detail <- if (state) "duplicate state group. Keep one state row per group." else
       "duplicate county key. Keep one row per county in the group."
     audit_table_error(input$rows[duplicate], column,
                       paste(detail, "First seen at", input$rows[first]))
   }
   for (column in c("ESTIMATE_N", "MOE90_N")) {
-    data[[column]] <- audit_table_numbers(data[[column]], input$rows, sQuote(column, q = FALSE),
-                                          nonnegative = TRUE)
+    data[[column]] <- audit_table_numbers(data[[column]], input$rows,
+                                          sQuote(labels[[column]], q = FALSE), nonnegative = TRUE)
   }
+  margin_column <- sQuote(labels[["MOE90_N"]], q = FALSE)
   if (state) {
     bad_margin <- match(TRUE, data$MOE90_N == 0)
     if (!is.na(bad_margin)) {
-      audit_table_error(input$rows[bad_margin], "'MOE90_N'", "enter a positive state margin of error")
+      audit_table_error(input$rows[bad_margin], margin_column, "enter a positive state margin of error")
     }
-    data$COUNTY_CALIBRATED <- month_option(data$COUNTY_CALIBRATED, input$rows, "COUNTY_CALIBRATED",
+    data$COUNTY_CALIBRATED <- month_option(data$COUNTY_CALIBRATED, input$rows, labels[["COUNTY_CALIBRATED"]],
                                            c("yes", "no", "unknown"))
     data$COUNTY_ERROR_ASSUMPTION <- month_option(data$COUNTY_ERROR_ASSUMPTION, input$rows,
-                                                 "COUNTY_ERROR_ASSUMPTION",
+                                                 labels[["COUNTY_ERROR_ASSUMPTION"]],
                                                  c("uncorrelated", "correlated", "unknown"))
     data$COUNTY_ERROR_BASIS <- month_note(data$COUNTY_ERROR_BASIS)
     data$RADIUS_BASIS <- month_note(data$RADIUS_BASIS)
-    data$RADIUS <- audit_table_numbers(data$RADIUS, input$rows, "'RADIUS'")
+    radius_column <- sQuote(labels[["RADIUS"]], q = FALSE)
+    data$RADIUS <- audit_table_numbers(data$RADIUS, input$rows, radius_column)
     invalid <- match(TRUE, data$RADIUS < 0 | data$RADIUS > 1)
     if (!is.na(invalid)) {
-      audit_table_error(input$rows[invalid], "'RADIUS'", "enter a number from 0 to 1")
+      audit_table_error(input$rows[invalid], radius_column, "enter a number from 0 to 1")
     }
   } else {
     bad_margin <- match(FALSE, key %in% key[data$MOE90_N > 0])
     if (!is.na(bad_margin)) {
-      audit_table_error(input$rows[bad_margin], "'MOE90_N'",
+      audit_table_error(input$rows[bad_margin], margin_column,
                         "enter at least one positive county margin of error in the group")
     }
   }
-  list(data = data, rows = input$rows, key = key)
+  list(data = data, rows = input$rows, key = key, labels = labels)
 }
 
 read_month_inputs <- function(counties, states) {
   county <- read_month_table(counties)
   state <- read_month_table(states, state = TRUE)
-  group_columns <- "'PERIOD, STATEFP, INDICATOR, UNIVERSE'"
   missing_state <- match(FALSE, county$key %in% state$key)
   if (!is.na(missing_state)) {
-    audit_table_error(county$rows[missing_state], group_columns,
+    audit_table_error(county$rows[missing_state], month_group_label(county$labels),
                       paste("no matching state group. Please add a state row with these keys to", states))
   }
   missing_counties <- match(FALSE, state$key %in% county$key)
   if (!is.na(missing_counties)) {
-    audit_table_error(state$rows[missing_counties], group_columns,
+    audit_table_error(state$rows[missing_counties], month_group_label(state$labels),
                       paste("no matching counties. Please add county rows with these keys to", counties))
   }
   list(county = county, state = state)

@@ -32,7 +32,7 @@ first_csv_nul_line <- function(path) {
   }
 }
 
-read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE) {
+read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, allow_empty = FALSE) {
   if (!file.exists(path) || dir.exists(path) || file.access(path, 4) != 0L) {
     label <- if (is.null(required_columns)) "regional" else "monthly"
     stop("Cannot read ", label, " CSV: ", path, call. = FALSE)
@@ -99,13 +99,13 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE) {
     audit_table_error(location, length(header) + 1L,
                       "unexpected field; quote values containing commas")
   }
-  if (length(fields) == 1L) {
+  if (length(fields) == 1L && !allow_empty) {
     if (!is.null(required_columns)) {
       audit_table_error(csv_line(line_numbers[1L]), 1L, "add at least one data row below the CSV header")
     }
     audit_table_error(csv_line(line_numbers[1L]), "'estimate'", "expected at least one region")
   }
-  tokens <- unlist(fields[-1L], use.names = FALSE)
+  tokens <- as.character(unlist(fields[-1L], use.names = FALSE))
   if (raw_values) {
     values <- sub(",$", "", tokens)
     quoted <- grepl('^\\h*"', values, perl = TRUE)

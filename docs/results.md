@@ -141,6 +141,56 @@ calibrated counties, county error dependence and large gaps between totals.
 The design notes describe the available evidence. The model uses zero
 county error covariance and converts the 90% margins to standard errors.
 
+## Prepare a monthly table for publication
+
+From the checkout with the current package installed, use the synthetic
+[county counts](../examples/release-counties.csv), [state counts](../examples/release-states.csv)
+and [source choices](../examples/release-sources.csv). The example has 1,324
+county rows and eight state rows across two months and two measures.
+
+```sh
+Rscript --vanilla examples/review-month.R examples/release-counties.csv examples/release-states.csv examples/release-sources.csv release.csv
+```
+
+```text
+6 of 8 groups ready to publish. 2 need review.
+Wrote release.csv
+```
+
+Use `release.md` as the last argument for a table to paste into a brief.
+Three rows from that output are shown below. Counts and uncertainty are in people.
+
+| Release period | State FIPS | State GEOID | Measure | Population | Release status | Source | People | Uncertainty |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10 | 40 | 40000 | Uninsured | People under 65 | Ready to publish | Model: weighted total | 305,688 | 95% interval 297,649 to 313,727 |
+| 2026-10 | 48 | 48000 | Uninsured | People under 65 | Ready to publish | Published state | 3,530,833 | 90% margin +/- 65,000 |
+| 2026-10 | 48 | 48000 | Medicaid | People under 65 | Needs review |  |  |  |
+
+Use the monthly input columns [above](#review-a-monthly-health-table) or
+the export names in the example. In order, `release_month`, `state_fips`,
+`county_fips` (or `state_geoid` in the state file), `measure`, `population`,
+`count_people` and `margin90_people` map to the seven common monthly columns.
+Keep the same state design fields. Omit the source file argument to review
+the same two count files before choosing what to publish. Match the source
+choices by period, state, measure and population. Use those same headers
+and add a `source` column.
+
+Enter `published state` to keep the state count and its original 90% margin
+of error. Enter `model` after the monthly review clears the open checks for
+that group. Model counts are rounded to people and 95% interval bounds are
+rounded outward. A blank source or a missing source row leaves the group
+in the table with empty figures. Use separate rows for separate populations.
+
+The CSV uses a UTF-8 header and keeps the original state keys. Import its key
+columns as Text in Excel to keep leading zeros and the original date spelling.
+The confidence column gives percentages. The overlap radius applies to model
+rows. The Markdown report puts shared settings and input names above the table.
+From your own data folder, run the same export with the installed package.
+
+```sh
+Rscript --vanilla -e 'benchmarkaudit::audit_month("counties.csv", "states.csv", "release.csv", sources = "sources.csv")'
+```
+
 ## Use a regional model with a prior
 
 Use `fit_local()` if you have a regional model with a Gaussian prior and a full

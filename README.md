@@ -60,6 +60,7 @@ The variance reduction bound applies to updates that know the covariance.
 | Look up the CSV format or print details | Download `regional-example.csv` with the command above, then [print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics). |
 | Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) using the installed package data. |
 | Review a monthly health release | [Export a grouped review with design notes](docs/results.md#review-a-monthly-health-table) |
+| Prepare a monthly table for publication | From the checkout with the package installed, run `Rscript --vanilla examples/review-month.R examples/release-counties.csv examples/release-states.csv examples/release-sources.csv release.csv` |
 | Compare county and state health insurance counts | Download the release and prepare `sahie-texas.csv` in the [Texas uninsured count case](docs/case-sahie-texas.md). |
 | Use a regional model with a prior | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) |
 | Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) using the installed package data. |

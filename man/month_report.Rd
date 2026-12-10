@@ -2,17 +2,20 @@
 \alias{audit_month}
 \title{Review a Monthly Health Release}
 \usage{
-audit_month(counties, states, output)
+audit_month(counties, states, output, sources = NULL)
 }
 \arguments{
   \item{counties}{Path to a UTF-8 CSV with one row per county and group.}
   \item{states}{Path to a UTF-8 CSV with one row per state and group, including
   the survey design notes.}
   \item{output}{Path for one report. Use a \file{.csv} or \file{.md} extension.}
+  \item{sources}{Optional path to a UTF-8 CSV with reviewer-confirmed sources.
+  Supply the group keys and a \code{SOURCE} column to write a release table.}
 }
 \description{
 Compare county sums with state health estimates in people. Record the model
-choice and open review checks in one report.
+choice and open review checks in one report. With confirmed sources, prepare
+a table of counts and uncertainty for publication.
 }
 \details{
 Both inputs use \code{PERIOD}, \code{STATEFP}, \code{GEOID},
@@ -39,10 +42,23 @@ The console reports the review count, output path and keys that need review.
 The CSV includes the design notes and omits columns with no values. The
 modeled county sum standard error assumes zero covariance between county
 errors. The Markdown table shows the keys, model results and open checks.
+
+For a release table, use one source row per group. Choose \code{published state}
+to keep the state count and its 90\% margin of error. Choose \code{model} for
+a group with no open model checks. Model counts are rounded to people and
+95\% interval bounds are rounded outward. Leave the source blank or omit a
+group to show its keys and review status with empty figures.
+
+Monthly inputs also accept \code{release_month}, \code{state_fips},
+\code{county_fips} (or \code{state_geoid} in the state file), \code{measure},
+\code{population}, \code{count_people} and \code{margin90_people} for the seven
+common monthly columns in the same order. The source table accepts the same
+group key aliases. Use a header-only source file when all groups are pending.
 }
 \value{
-Invisibly returns the full data frame with one row per group in state
-file order. It contains the original state keys, the modeled totals and
-interval, the units and parameters, and the open design checks.
+Invisibly returns a data frame with one row per group in state file order.
+The review data include the original state keys, modeled results, units,
+parameters and open checks. The release data include the keys, release
+status and confirmed source, count and uncertainty.
 }
 \seealso{\code{\link{audit_row}()} for review notes on a single result.}

@@ -1,0 +1,146 @@
+if (!identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
+  library(benchmarkaudit)
+}
+
+check_month_release <- function() {
+  folder <- tempfile()
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE))
+  counties <- file.path(folder, "counties.csv")
+  states <- file.path(folder, "states.csv")
+  sources <- file.path(folder, "sources.csv")
+  csv <- file.path(folder, "release.csv")
+  markdown <- file.path(folder, "release.md")
+  header <- " Release_Month ,STATE_FIPS,county_fips,Measure,population, COUNT_PEOPLE ,margin90_people"
+  county_rows <- c('2026-11-30,01,01001,Caf\u00e9 | care,Under 65,"1,250",30',
+                   "2026/11/30,01,01003,Caf\u00e9 | care,Under 65,750,40", "",
+                   "2026-11,01,01001,Uninsured,Under 65,1950,100",
+                   "2026-10,01,01001,Uninsured,Under 65,1700,100",
+                   "2026-11-30,01,01001,Caf\u00e9 | care,All ages,2500,70")
+  writeLines(enc2utf8(c(paste0("\ufeff", header), county_rows)), counties, useBytes = TRUE)
+  state_header <- paste(sub("county_fips", "state_geoid", header),
+                        "county_calibrated,county_error_assumption,county_error_basis,radius,radius_basis",
+                        sep = ",")
+  state_rows <- c('2026-11,01,01000,Uninsured,Under 65,"1,950.5",100.5,yes,unknown,,1,',
+                  "11/30/2026,01,01000,Caf\u00e9 | care,Under 65,2020,50,no,uncorrelated,Separate samples,0.6,Design memo",
+                  "2026-10,01,01000,Uninsured,Under 65,1700,100,yes,unknown,,1,",
+                  "2026-11-30,01,01000,Caf\u00e9 | care,All ages,2510,75,yes,unknown,,1,")
+  writeLines(enc2utf8(c(state_header, state_rows)), states, useBytes = TRUE)
+  source_header <- " release_month , State_FIPS , measure,population, SOURCE "
+  decisions <- c("2026/11/30,01,Cafe\u0301 | care,Under 65, MODEL ", "",
+                 "2026-11,01,Uninsured,Under 65,Published state",
+                 "2026-10,01,Uninsured,Under 65,")
+  write_sources <- function(rows = decisions, header = source_header) {
+    writeLines(enc2utf8(c(paste0("\ufeff", header), rows)), sources, useBytes = TRUE)
+  }
+  write_sources()
+  read_release <- function(path) {
+    utils::read.csv(path, colClasses = "character", check.names = FALSE,
+                    fileEncoding = "UTF-8-BOM", encoding = "UTF-8")
+  }
+  read_bytes <- function(path) readBin(path, "raw", n = file.size(path))
+  review_path <- file.path(folder, "review.csv")
+  invisible(capture.output(audit_month(counties, states, review_path)))
+  review <- read_release(review_path)
+  stopifnot(review[["Review status"]][1L] == "Review needed",
+            review[["Review status"]][2L] == "No open assumption checks")
+  console <- capture.output(audit_month(counties, states, csv, sources = sources))
+  stopifnot(console[1L] == "2 of 4 groups ready to publish. 2 need review.",
+            chartr("\\", "/", console[2L]) == paste0("Wrote ", chartr("\\", "/", csv)),
+            identical(read_bytes(csv)[1:3], as.raw(c(239, 187, 191))))
+  report <- read_release(csv)
+  stopifnot(identical(names(report), c("Release period", "State FIPS", "State GEOID", "Measure",
+                                      "Population", "Release status", "Source", "People",
+                                      "Margin of error (people)", "Interval lower (people)",
+                                      "Interval upper (people)", "Confidence (%)", "Overlap radius")),
+            identical(report[["Release period"]], c("2026-11", "11/30/2026", "2026-10", "2026-11-30")),
+            identical(report[["State FIPS"]], rep("01", 4L)),
+            identical(report[["State GEOID"]], rep("01000", 4L)),
+            report$Measure[2L] == "Caf\u00e9 | care", report$Population[4L] == "All ages",
+            identical(report[["Release status"]], rep(c("Ready to publish", "Needs review"), each = 2L)),
+            identical(report$Source, c("Published state", "Model: weighted total", "", "")),
+            identical(report[["Confidence (%)"]], c("90", "95", "", "")),
+            report$People[1L] == "1950.5", report[["Margin of error (people)"]][1L] == "100.5",
+            report[["Interval lower (people)"]][1L] == "", report[["Overlap radius"]][1L] == "",
+            report[["Margin of error (people)"]][2L] == "", report[["Overlap radius"]][2L] == "0.6",
+            all(report[3:4, 7:13] == ""))
+
+  # Independent calculation. The 30/40 county margins and the state margin
+  # give equal standard errors. Equal weighting at correlation 0.6 has
+  # variance (1 + 0.6) / 2 times the state variance and center (2000 + 2020) / 2.
+  half_width <- 1.95996 * sqrt(0.8) * 50 / 1.64485
+  actual <- as.numeric(report[2L, c("People", "Interval lower (people)", "Interval upper (people)")])
+  stopifnot(identical(actual, c(2010, floor(2010 - half_width), ceiling(2010 + half_width))))
+
+  before <- read_bytes(csv)
+  locale <- Sys.getlocale("LC_CTYPE")
+  Sys.setlocale("LC_CTYPE", "C")
+  tryCatch(invisible(capture.output(audit_month(counties, states, csv, sources = sources))),
+           finally = Sys.setlocale("LC_CTYPE", locale))
+  stopifnot(identical(read_bytes(csv), before))
+
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources)))
+  rendered <- readLines(markdown, encoding = "UTF-8")
+  table <- rendered[startsWith(rendered, "|")]
+  stopifnot(length(table) == 6L,
+            any(grepl("90% margin of error", rendered, fixed = TRUE)),
+            any(grepl("95% interval", rendered, fixed = TRUE)),
+            any(grepl("counties.csv, states.csv, sources.csv", rendered, fixed = TRUE)),
+            !grepl("Overlap radius", table[1L], fixed = TRUE),
+            any(grepl("Overlap radius for model results: 0.6.", rendered, fixed = TRUE)),
+            all(grepl("Needs review |  |  |  |", tail(table, 2L), fixed = TRUE)),
+            any(grepl(" | 2,010 | 95% interval", table, fixed = TRUE)),
+            any(grepl("Caf\u00e9 \\| care", table, fixed = TRUE)))
+
+  expect_error <- function(path, line, column, fix, output = csv) {
+    error <- tryCatch(audit_month(counties, states, output, sources = sources), error = identity)
+    stopifnot(inherits(error, "error"))
+    for (part in c(paste0(path, ", line ", line), column, fix)) {
+      stopifnot(grepl(part, conditionMessage(error), fixed = TRUE))
+    }
+    stopifnot(identical(read_bytes(csv), before))
+  }
+  write_sources(sub("Published state", "state", decisions, fixed = TRUE))
+  expect_error(sources, 4, "SOURCE", "published state, model, or leave it blank")
+  write_sources(c(decisions, "11/30/2026,01,Caf\u00e9 | care,Under 65,model"))
+  expect_error(sources, 6, "measure", "one source row per group")
+  write_sources(c(decisions, "2026-11,01,Uninsured,All ages,model"))
+  expect_error(sources, 6, "population", "match a group in")
+  write_sources(sub("Published state", "model", decisions, fixed = TRUE))
+  expect_error(sources, 4, "SOURCE", "resolve the open model checks")
+  write_sources(sub("2026/11/30", "2026/11/31", decisions, fixed = TRUE))
+  expect_error(sources, 2, "release_month", "enter a valid date")
+  write_sources(header = "release_month,state_fips,measure,population,unknown")
+  expect_error(sources, 1, "SOURCE", "add a SOURCE column")
+  write_sources(header = paste0(source_header, ",source"), rows = paste0(decisions[-2L], ","))
+  expect_error(sources, 1, "SOURCE", "keep one SOURCE column")
+
+  write_sources()
+  original_sources <- read_bytes(sources)
+  error <- tryCatch(audit_month(counties, states, sources, sources = sources), error = identity)
+  stopifnot(inherits(error, "error"), grepl("differs from the input files", conditionMessage(error)),
+            identical(read_bytes(sources), original_sources))
+
+  writeLines(enc2utf8(c(state_header, sub("100.5", '"100,5"', state_rows, fixed = TRUE))),
+             states, useBytes = TRUE)
+  expect_error(states, 2, "margin90_people", "use a decimal point")
+  writeLines(enc2utf8(c(state_header, state_rows)), states, useBytes = TRUE)
+
+  write_sources(character())
+  console <- capture.output(audit_month(counties, states, csv, sources = sources))
+  pending <- read_release(csv)
+  stopifnot(console[1L] == "0 of 4 groups ready to publish. 4 need review.",
+            identical(names(pending), names(report)[1:6]), all(pending[["Release status"]] == "Needs review"))
+
+  state_rows[4L] <- sub("yes,unknown,,1,$", "no,uncorrelated,Separate samples,0.8,Design memo", state_rows[4L])
+  writeLines(enc2utf8(c(state_header, state_rows)), states, useBytes = TRUE)
+  write_sources(c(decisions, "2026-11-30,01,Caf\u00e9 | care,All ages,model"))
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources)))
+  rendered <- readLines(markdown, encoding = "UTF-8")
+  table <- rendered[startsWith(rendered, "|")]
+  stopifnot(endsWith(table[1L], "| Overlap radius |"),
+            endsWith(table[4L], "| 0.6 |"), endsWith(table[6L], "| 0.8 |"))
+}
+
+check_month_release()
+cat("PASS monthly release uses confirmed sources, preserves keys and leaves pending figures blank\n")

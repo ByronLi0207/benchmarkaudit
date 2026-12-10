@@ -1,0 +1,9 @@
+release_month,state_fips,state_geoid,measure,population,count_people,margin90_people,county_calibrated,county_error_assumption,county_error_basis,radius,radius_basis
+2026-10,40,40000,Uninsured,People under 65,"306,464","8,300",no,uncorrelated,The simulated county samples are independent,0.2,The simulated design caps absolute overlap at 0.2
+2026-10,40,40000,Medicaid,People under 65,"563,259","11,750",no,uncorrelated,The simulated county samples are independent,0.2,The simulated design caps absolute overlap at 0.2
+2026-10,48,48000,Uninsured,People under 65,"3,530,833","65,000",yes,unknown,Simulated counties were calibrated to the state estimate,1,
+2026-10,48,48000,Medicaid,People under 65,"4,279,058","78,500",yes,unknown,Simulated counties were calibrated to the state estimate,1,
+2026-11,40,40000,Uninsured,People under 65,"311,103","8,450",no,uncorrelated,The simulated county samples are independent,0.2,The simulated design caps absolute overlap at 0.2
+2026-11,40,40000,Medicaid,People under 65,"561,788","11,900",no,uncorrelated,The simulated county samples are independent,0.2,The simulated design caps absolute overlap at 0.2
+2026-11,48,48000,Uninsured,People under 65,"3,570,206","65,500",yes,unknown,Simulated counties were calibrated to the state estimate,1,
+2026-11,48,48000,Medicaid,People under 65,"4,270,219","79,000",yes,unknown,Simulated counties were calibrated to the state estimate,1,
