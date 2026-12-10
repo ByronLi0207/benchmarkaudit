@@ -95,33 +95,34 @@ print(c(overlap = overlap))
 
 ## Review a monthly health table
 
-From the source checkout, run this with the current package installed.
-The [county input](../examples/health-counties.csv) and
-[state input](../examples/health-states.csv) are synthetic examples, in people.
+Use the synthetic [county input](../examples/health-counties.csv) and
+[state input](../examples/health-states.csv) from the source checkout with
+the current package installed.
 
 ```sh
 Rscript --vanilla examples/review-month.R examples/health-counties.csv examples/health-states.csv review.csv
 ```
 
-The console begins with the total needing review, then gives the choice and
-design notes for each group. Here are the first lines and the output path.
+The console gives the review count, the output path and the keys that need review.
 
 ```text
 2 of 4 groups need review.
-2026-11 / 00 / Uninsured / People under 65. State estimate at radius 1. No open assumption checks.
-Counties calibrated to the state total? no
-Model assumption. Zero county error covariance.
-County error assessment. uncorrelated
-County error basis. Synthetic counties use independent sampling errors
-Overlap radius basis. Full correlation range.
-...
 Wrote review.csv
+Review 2026-11 / 03 / 03000 / Uninsured / People under 65
+Review 2026-11 / 03 / 03000 / No usual source of care / People under 65
 ```
 
 The first CSV row keeps state `00` and GEOID `00000`. Its modeled estimate
 is 3,950 people, with a 95% interval of 3,532.95 to 4,367.05 people.
-Use `review.md` as the output path for a Markdown table. When importing
-into Excel, set `STATEFP` and `GEOID` to Text to keep the leading zeros.
+The CSV includes the design notes and omits columns with no values. Its
+`Modeled county sum standard error` uses zero covariance between county errors.
+Use `review.md` as the output path for a short table of keys, model results
+and open checks, with units and levels above the table. When importing the
+CSV into Excel, set `STATEFP` and `GEOID` to Text to keep the leading zeros.
+
+To write the same report from your data folder with the installed package, save
+your two inputs using the columns below as `counties.csv` and `states.csv` and run
+`Rscript --vanilla -e 'benchmarkaudit::audit_month("counties.csv", "states.csv", "review.csv")'`.
 
 Both input tables use `PERIOD`, `STATEFP`, `GEOID`, `INDICATOR`,
 `UNIVERSE`, `ESTIMATE_N` and `MOE90_N`. Use one row per county or state

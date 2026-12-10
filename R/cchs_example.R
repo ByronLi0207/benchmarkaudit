@@ -12,7 +12,8 @@ make_targets <- function(labels, size, weights) {
 }
 
 cchs_example <- function(path = system.file("extdata", "cchs_bc.csv", package = "benchmarkaudit")) {
-  records <- utils::read.csv(path)
+  records <- utils::read.csv(path, encoding = "UTF-8", check.names = FALSE)
+  names(records) <- make.names(sub("^\ufeff", "", names(records)), unique = TRUE)
   is_aggregate <- records$geography == "British Columbia"
   aggregate <- records[is_aggregate, ]
   local <- records[!is_aggregate, ]

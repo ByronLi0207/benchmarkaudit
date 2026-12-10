@@ -2,6 +2,8 @@ write_month_report <- function(report, output, csv) {
   temporary <- tempfile(".month-", tmpdir = dirname(output))
   on.exit(unlink(temporary))
   if (csv) {
+    report <- report[vapply(report, function(values) any(!is.na(values) & nzchar(values)),
+                            logical(1))]
     quote_csv <- function(values) paste0('"', gsub('"', '""', values, fixed = TRUE), '"')
     columns <- lapply(report, function(values) {
       if (is.numeric(values)) {
@@ -13,9 +15,14 @@ write_month_report <- function(report, output, csv) {
     records <- do.call(paste, c(unname(columns), sep = ","))
     writeLines(enc2utf8(c(header, records)), temporary, useBytes = TRUE)
   } else {
+    format_number <- function(values) format(values, digits = 8L, trim = TRUE, decimal.mark = ".")
+    report[["Model interval"]] <- paste(format_number(report[["Interval lower"]]), "to",
+                                        format_number(report[["Interval upper"]]))
+    report <- report[c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE", "Model choice",
+                       "Review status", "Model estimate", "Model interval", "Checks to complete")]
     markdown_row <- function(values) paste0("| ", paste(values, collapse = " | "), " |")
     columns <- lapply(report, function(values) {
-      if (is.numeric(values)) return(format(values, digits = 8L, trim = TRUE, decimal.mark = "."))
+      if (is.numeric(values)) return(format_number(values))
       values <- gsub("&", "&amp;", values, fixed = TRUE)
       values <- gsub("<", "&lt;", values, fixed = TRUE)
       values <- gsub(">", "&gt;", values, fixed = TRUE)
@@ -26,7 +33,10 @@ write_month_report <- function(report, output, csv) {
                vapply(seq_len(nrow(report)), function(i) {
                  markdown_row(vapply(columns, `[`, character(1), i))
                }, character(1)))
-    writeLines(enc2utf8(c("# Monthly health review", "", table)), temporary, useBytes = TRUE)
+    notes <- c("Estimates and intervals are in people. Input margins are 90% and model intervals are 95%.",
+               "The model assumes zero covariance between county errors.")
+    writeLines(enc2utf8(c("# Monthly health review", "", notes, "", table)),
+               temporary, useBytes = TRUE)
   }
   if (!file.rename(temporary, output)) {
     stop("Cannot write ", output, ". Choose a writable output file.", call. = FALSE)
@@ -35,7 +45,7 @@ write_month_report <- function(report, output, csv) {
 
 audit_month <- function(counties, states, output) {
   if (!is.character(output) || length(output) != 1L || is.na(output) ||
-      !grepl("\\.(csv|md)$", output, ignore.case = TRUE)) {
+      !grepl("\\.(csv|md)$", ascii_tolower(output))) {
     stop("Give the output file a .csv or .md extension.", call. = FALSE)
   }
   output <- path.expand(output)
@@ -68,7 +78,7 @@ audit_month <- function(counties, states, output) {
                                       radius_basis = state_row$RADIUS_BASIS))
     choice <- switch(audit_total_choice(review$benchmark_weight),
                      direct = "County sum", benchmark = "State estimate", weighted = "Weighted total")
-    report <- cbind(state_row[keys], data.frame(
+    cbind(state_row[keys], data.frame(
       "Model choice" = choice,
       "Review status" = review$review_status,
       "Checks to complete" = review$review_checks,
@@ -79,7 +89,7 @@ audit_month <- function(counties, states, output) {
       "Confidence level" = review$level,
       "Input margin level" = 0.90,
       "County sum" = sum(county_rows$ESTIMATE_N),
-      "County sum standard error" = sqrt(comparison$audit$local_variance),
+      "Modeled county sum standard error" = sqrt(comparison$audit$local_variance),
       "State estimate" = state_row$ESTIMATE_N,
       "State standard error" = state_se,
       "State estimate weight" = review$benchmark_weight,
@@ -91,19 +101,16 @@ audit_month <- function(counties, states, output) {
       "Overlap radius basis" = review$radius_basis,
       check.names = FALSE
     ))
-    list(report = report, review = review)
   })
-  report <- do.call(rbind, lapply(rows, `[[`, "report"))
-  write_month_report(report, output, endsWith(tolower(output), ".csv"))
+  report <- do.call(rbind, rows)
+  write_month_report(report, output, endsWith(ascii_tolower(output), ".csv"))
 
-  pending <- sum(report[["Review status"]] == "Review needed")
-  cat(pending, " of ", nrow(report), " groups need review.\n", sep = "")
-  for (row in rows) {
-    group <- row$report
-    cat(group$PERIOD, " / ", group$STATEFP, " / ", group$INDICATOR, " / ", group$UNIVERSE,
-        ". ", group[["Model choice"]], " at radius ", group[["Overlap radius"]], ". ", sep = "")
-    print_audit_review(row$review)
-  }
+  pending <- report[["Review status"]] == "Review needed"
+  cat(sum(pending), " of ", nrow(report), " groups need review.\n", sep = "")
   cat("Wrote ", output, "\n", sep = "")
+  if (any(pending)) {
+    group_keys <- do.call(paste, c(unname(report[pending, keys]), sep = " / "))
+    writeLines(paste("Review", group_keys))
+  }
   invisible(report)
 }

@@ -222,9 +222,11 @@ check_canonical_area_ids <- function() {
   path <- tempfile(fileext = ".csv")
   on.exit(unlink(path))
   areas <- c("Qu\u00e9bec", "Que\u0301bec")
-  writeLines(c("area,estimate,se", paste(areas, "12,5", sep = ",")), path)
+  writeLines(enc2utf8(c("area,estimate,se", paste(areas, "12,5", sep = ","))), path,
+             useBytes = TRUE)
+  display_label <- enc2native(areas[2L])
   table_error(audit_table(path, 12, 7, .6), path, "line 3", "column 'area'",
-              "duplicate region identifier", areas[2L], "use one row per region", "line 2")
+              "duplicate region identifier", display_label, "use one row per region", "line 2")
   table_error(audit_table(data.frame(area = areas, estimate = 12, se = 5), 12, 7, .6),
               "row 2", "column 'area'", "duplicate region identifier", "row 1")
 }

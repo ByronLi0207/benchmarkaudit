@@ -10,24 +10,24 @@ check_month_report <- function() {
   states <- file.path(folder, "states.csv")
   csv <- file.path(folder, "review.csv")
   csv_c_locale <- file.path(folder, "review-c-locale.csv")
+  csv_without_notes <- file.path(folder, "review-without-notes.csv")
   markdown <- file.path(folder, "review.md")
   header <- "PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N"
-  writeLines(c(header, '11/30/2026,01,01001,No usual care,Under 65,"1,250",30',
-               "", "2026-11-30,01,01003,No usual care,Under 65,750,40",
+  writeLines(c(header, '11/30/2026,01,01001,No usual | care,Under 65,"1,250",30',
+               "", "2026-11-30,01,01003,No usual | care,Under 65,750,40",
                "2026-11,02,02001,Uninsured,Under 65,600,12",
                "2026-11,02,02003,Uninsured,Under 65,400,16"), counties, useBytes = TRUE)
   writeLines(c(paste0(header, ",COUNTY_CALIBRATED,COUNTY_ERROR_ASSUMPTION,",
                       "COUNTY_ERROR_BASIS,RADIUS,RADIUS_BASIS"),
                "2026-11,02,02000,Uninsured,Under 65,1000,50,yes,unknown,Marginal errors only,1,",
-               paste0('"2026-11-30",01,01000,No usual care,Under 65,2020,50,no,uncorrelated,',
+               paste0('"2026-11-30",01,01000,No usual | care,Under 65,2020,50,no,uncorrelated,',
                       '"Design memo ""Caf\u00e9 example"", separate samples",0.6,Design limit | 0.6')),
              states, useBytes = TRUE)
 
   console <- capture.output(result <- audit_month(counties, states, csv))
-  stopifnot(grepl("1 of 2 groups need review", console[1L], fixed = TRUE),
-            any(grepl("02", console, fixed = TRUE) &
-                  grepl("design variance", console, fixed = TRUE)),
-            endsWith(tail(console, 1L), csv))
+  stopifnot(length(console) == 3L, console[1L] == "1 of 2 groups need review.",
+            chartr("\\", "/", console[2L]) == paste0("Wrote ", chartr("\\", "/", csv)),
+            console[3L] == "Review 2026-11 / 02 / 02000 / Uninsured / Under 65")
   connection <- file(csv, "rb")
   bom <- readBin(connection, "raw", 3L)
   close(connection)
@@ -48,7 +48,7 @@ check_month_report <- function() {
   stopifnot(identical(report$PERIOD, c("2026-11", "2026-11-30")),
             identical(report$STATEFP, c("02", "01")),
             identical(report$GEOID, c("02000", "01000")),
-            identical(report$INDICATOR, c("Uninsured", "No usual care")),
+            identical(report$INDICATOR, c("Uninsured", "No usual | care")),
             identical(report$UNIVERSE, rep("Under 65", 2L)),
             identical(report[["Model choice"]], c("County sum", "Weighted total")),
             identical(report[["Review status"]], c("Review needed", "No open assumption checks")),
@@ -64,18 +64,33 @@ check_month_report <- function() {
   # Equal errors give an average, with worst-case variance 0.8 times either variance.
   expected_se <- 50 / stats::qnorm(0.95)
   expected_margin <- stats::qnorm(0.975) * sqrt(0.8) * expected_se
-  actual <- as.numeric(report[2L, c("County sum standard error", "State standard error",
+  actual <- as.numeric(report[2L, c("Modeled county sum standard error", "State standard error",
                                    "Model estimate", "Interval lower", "Interval upper",
                                    "State estimate weight")])
   expected <- c(expected_se, expected_se, 2010, 2010 - expected_margin,
                 2010 + expected_margin, 0.5)
   stopifnot(max(abs(actual - expected)) < 1e-8)
 
+  blank <- c("County error basis", "Overlap radius basis", "Checks to complete")
+  result[[blank[1L]]] <- ""
+  result[[blank[2L]]] <- NA_character_
+  result[[blank[3L]]] <- ""
+  write_report(result, csv_without_notes, TRUE)
+  without_notes <- utils::read.csv(csv_without_notes, nrows = 0L, check.names = FALSE,
+                                   fileEncoding = "UTF-8-BOM")
+  stopifnot(identical(names(without_notes), setdiff(names(report), blank)))
+
   invisible(capture.output(audit_month(counties, states, markdown)))
   rendered <- readLines(markdown, encoding = "UTF-8")
-  stopifnot(any(grepl("| PERIOD | STATEFP | GEOID |", rendered, fixed = TRUE)),
+  table_header <- paste0("| PERIOD | STATEFP | GEOID | INDICATOR | UNIVERSE | Model choice | ",
+                         "Review status | Model estimate | Model interval | Checks to complete |")
+  stopifnot(table_header %in% rendered,
+            "Estimates and intervals are in people. Input margins are 90% and model intervals are 95%." %in% rendered,
+            "The model assumes zero covariance between county errors." %in% rendered,
             any(grepl("2026-11 | 02 | 02000", rendered, fixed = TRUE)),
-            any(grepl("Design limit \\| 0.6", rendered, fixed = TRUE)))
+            any(grepl("No usual \\| care", rendered, fixed = TRUE)),
+            any(grepl("Use the published design variance", rendered, fixed = TRUE)),
+            !any(grepl("Design memo", rendered, fixed = TRUE)))
 
   original <- readLines(csv)
   writeLines(c(header, "2026-11,02,02001,Uninsured,Under 65,wrong,12"), counties)

@@ -6,6 +6,9 @@ trim_audit_field <- function(values) {
   trimws(values, whitespace = "[\\h\\v]")
 }
 
+ascii_tolower <- function(values) chartr("A-Z", "a-z", values)
+ascii_toupper <- function(values) chartr("a-z", "A-Z", values)
+
 audit_csv_fields <- function(records) {
   pattern <- '\\G(?:\\h*"(?:[^"]|"")*"\\h*|[^",]*),'
   regmatches(records, gregexpr(pattern, records, perl = TRUE))
@@ -47,7 +50,8 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE) {
   nul <- if (warned) first_csv_nul_line(path) else NA_integer_
   invalid <- which(!validUTF8(lines))[1L]
   if (!is.na(invalid) && (is.na(nul) || invalid <= nul)) {
-    marker <- "\ufffd"
+    # An ASCII marker survives iconv substitution in non-UTF-8 locales.
+    marker <- "\001"
     record <- gsub(marker, "", lines[invalid], fixed = TRUE, useBytes = TRUE)
     record <- iconv(record, from = "UTF-8", to = "UTF-8", sub = marker)
     fields <- audit_csv_fields(paste0(record, ","))[[1L]]
@@ -88,7 +92,7 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE) {
     }
     location <- csv_line(line_numbers[mismatch])
     if (width[mismatch] < length(header)) {
-      column <- tolower(trim_audit_field(header[width[mismatch] + 1L]))
+      column <- ascii_tolower(trim_audit_field(header[width[mismatch] + 1L]))
       audit_table_error(location, sQuote(column, q = FALSE),
                         "field is missing; supply one field per header column")
     }
@@ -147,7 +151,7 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
                        ". Use groups of three, as in 1,250, with no leading zero in the first group.",
                        " For fractions, use a decimal point, for example ", example, ".")
     } else if (is.atomic(original) && is.null(dim(original)) &&
-        (is.na(original[row]) || (text && toupper(original[row]) %in% c("", "NA", "N/A")))) {
+        (is.na(original[row]) || (text && ascii_toupper(original[row]) %in% c("", "NA", "N/A")))) {
       detail <- paste0("value is missing; ", detail)
     }
     audit_table_error(rows[row], column, detail)
@@ -185,7 +189,7 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
     stop("regions must be a data frame or a CSV path", call. = FALSE)
   }
 
-  columns <- tolower(trim_audit_field(sub("^\ufeff", "", names(input$data))))
+  columns <- ascii_tolower(trim_audit_field(sub("^\ufeff", "", names(input$data))))
   uncertainty <- if ("moe" %in% columns && !"se" %in% columns) "moe" else "se"
   for (column in c("estimate", uncertainty, "area")) {
     matches <- sum(columns %in% column)
@@ -313,7 +317,7 @@ audit_review_fields <- function(x, design) {
     value <- trim_audit_field(value)
     if (is.na(value) || !nzchar(value)) return(default)
     if (!is.null(choices)) {
-      value <- tolower(value)
+      value <- ascii_tolower(value)
       if (!value %in% choices) {
         stop("design$", name, " must be ", paste(choices, collapse = ", "), ".", call. = FALSE)
       }

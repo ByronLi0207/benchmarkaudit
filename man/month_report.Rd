@@ -34,9 +34,14 @@ Header case and surrounding spaces are ignored. Blank rows are skipped.
 Quote thousands separators and use a decimal point. Estimates and margins
 are in people. The calculation uses 90\% input margins and 95\% output
 intervals. It assumes zero covariance between county errors.
+
+The console reports the review count, output path and keys that need review.
+The CSV includes the design notes and omits columns with no values. The
+modeled county sum standard error assumes zero covariance between county
+errors. The Markdown table shows the keys, model results and open checks.
 }
 \value{
-Invisibly returns the exported data frame with one row per group in state
+Invisibly returns the full data frame with one row per group in state
 file order. It contains the original state keys, the modeled totals and
 interval, the units and parameters, and the open design checks.
 }

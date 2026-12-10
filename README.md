@@ -57,12 +57,12 @@ The variance reduction bound applies to updates that know the covariance.
 | --- | --- |
 | Download the example CSV | `curl -fL -o regional-example.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv` |
 | Compare two overlap bounds | [Compare the intervals](docs/results.md#compare-two-overlap-bounds) |
-| Look up the CSV format or print details | [Prepare the input and print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) |
-| Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) |
+| Look up the CSV format or print details | Download `regional-example.csv` with the command above, then [print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics). |
+| Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) using the installed package data. |
 | Review a monthly health release | [Export a grouped review with design notes](docs/results.md#review-a-monthly-health-table) |
-| Compare county and state health insurance counts | [Texas uninsured count case](docs/case-sahie-texas.md) |
+| Compare county and state health insurance counts | Download the release and prepare `sahie-texas.csv` in the [Texas uninsured count case](docs/case-sahie-texas.md). |
 | Use a regional model with a prior | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) |
-| Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) |
+| Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) using the installed package data. |
 | Explore the precomputed scenarios | [Open the chart from a local checkout](docs/results.md#explore-the-precomputed-scenarios) |
 
 ## Input format

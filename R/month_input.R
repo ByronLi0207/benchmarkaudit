@@ -23,12 +23,12 @@ month_period <- function(values, rows) {
 
 month_note <- function(values) {
   values <- trim_audit_field(values)
-  values[is.na(values) | toupper(values) %in% c("NA", "N/A")] <- ""
+  values[is.na(values) | ascii_toupper(values) %in% c("NA", "N/A")] <- ""
   values
 }
 
 month_option <- function(values, rows, column, choices) {
-  values <- tolower(month_note(values))
+  values <- ascii_tolower(month_note(values))
   values[values == ""] <- "unknown"
   invalid <- match(FALSE, values %in% choices)
   if (!is.na(invalid)) {
@@ -47,7 +47,7 @@ read_month_table <- function(path, state = FALSE) {
                   "COUNTY_ERROR_BASIS", "RADIUS", "RADIUS_BASIS")
   }
   input <- read_audit_csv(path, required_columns = required, raw_values = TRUE)
-  columns <- toupper(trim_audit_field(names(input$data)))
+  columns <- ascii_toupper(trim_audit_field(names(input$data)))
   for (column in required) {
     count <- sum(columns == column)
     if (count == 0L) {
