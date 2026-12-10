@@ -11,5 +11,5 @@ Description: Audits a single noisy linear benchmark in a Gaussian area-level
     cross-covariances.
 License: MIT + file LICENCE
 Encoding: UTF-8
-Depends: R (>= 4.5.2)
+Depends: R (>= 4.1.0)
 Imports: stats, utils

@@ -7,7 +7,5 @@
 ^tools$
 ^Makefile$
 ^runtime[.]lock$
-^CITATION[.]cff$
-^CHANGELOG[.]md$
 ^README[.]md$
 ^LICENSE$
