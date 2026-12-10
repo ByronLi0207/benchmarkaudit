@@ -62,15 +62,35 @@ With known covariance, the lower bound on variance reduction is 0% of the direct
 The width change compares the adopted interval with the direct sum. The
 variance reduction bound applies to updates that know the covariance.
 
-Use a data frame or a UTF-8 CSV with `estimate` and `se` columns. Use the same
+Use a data frame or a UTF-8 CSV with `estimate` and `se` or `moe`. Use the same
 units, population and period for the benchmark and regions, and check that the
-regions form a partition of the total. Supply standard errors. For ordinary
+regions form a partition of the total. For ordinary
 ACS counts with a 90% margin of error, divide that margin by 1.645 to get the
 standard error. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
 
-Use `?audit_table` for CSV formatting and model assumptions. Use
-`print(result, details = TRUE)` to inspect an `audit_table()` result named
-`result`.
+Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
+use `print(result, details = TRUE)`.
+
+## Audit published ACS margins
+
+Run from the cloned repository root. This example uses 90% margins for
+Delaware poverty counts from 2020–2024 ACS B17001 and assumes zero county
+covariance. The state count equals the county sum in all 80 matched replicates.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+acs <- read.csv(system.file("extdata", "acs_b17001.csv", package = "benchmarkaudit"))
+state <- subset(acs, level == "state" & measure == "below_poverty")
+x <- audit_table("examples/acs-delaware-counties.csv", state$estimate, moe_to_se(state$moe), radius = 1)
+write.csv(audit_row(x, units = "people"), stdout(), row.names = FALSE)
+'
+```
+
+```text
+"choice","radius","level","units","direct_lower","direct_upper","direct_width","benchmark_lower","benchmark_upper","benchmark_width","adopted_lower","adopted_upper","adopted_width","width_reduction","variance_reduction_lower_bound"
+"benchmark",1,0.95,"people",98604.1706612939,109033.829338706,10429.6586774122,98797.7092933252,108840.290706675,10042.5814133496,98797.7092933252,108840.290706675,10042.5814133496,0.0371131286300749,0.0728488729434373
+```
 
 ## Use a regional model with a prior
 

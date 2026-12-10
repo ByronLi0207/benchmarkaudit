@@ -161,3 +161,88 @@ table_error(audit_table(data.frame(estimate = 1200, se = 0), total, 40, radius),
 table_error(audit_table(data.frame(estimate = 1200, SE = 30, se = 40), total, 40, radius),
             "header", "column 'se'")
 cat("PASS table input handles spreadsheet CSVs and reports bad fields\n")
+
+# Invert the central probability by integrating the normal density, without
+# using the package's quantile formula. The test uses published Delaware MOEs.
+cutoff_by_area <- function(level) {
+  uniroot(function(z) integrate(dnorm, -z, z)$value - level,
+          c(0, 5), tol = 1e-13)$root
+}
+acs_moe <- c(1744, 3356, 2202)
+acs_se <- acs_moe / cutoff_by_area(0.90)
+check(moe_to_se(acs_moe), acs_se, tolerance = 1e-12)
+check(moe_to_se(c(0, 4214), level = 0.95), c(0, 4214 / cutoff_by_area(0.95)),
+      tolerance = 1e-12)
+table_error(moe_to_se(c(20, -1)), "moe", "nonnegative")
+table_error(moe_to_se(20, level = 90), "level", "between zero and one")
+table_error(moe_to_se(NA_real_), "moe", "finite")
+
+check_moe_csv <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  write_csv <- function(text) writeBin(charToRaw(enc2utf8(text)), path)
+  benchmark_se <- 4214 / cutoff_by_area(0.90)
+  write_csv(paste0('\ufeff\r\n ArEa , EstIMate , " MoE ",release\r\n',
+                   '"Kent County, Delaware","19,447","1,744",2020-2024\r\n\r\n',
+                   '"New Castle County, Delaware","56,931","3,356",2020-2024\r\n',
+                   '"Sussex County, Delaware","27,441","2,202",2020-2024\r\n'))
+  audited <- audit_table(path, 103819, benchmark_se, 1)
+  check(audited$audit$local_variance, sum(acs_se^2), tolerance = 1e-12)
+  check(audited$comparison$width[1], 2 * cutoff_by_area(0.95) * sqrt(sum(acs_se^2)),
+        tolerance = 1e-12)
+  audited_95 <- audit_table(path, 103819, benchmark_se, 1, moe_level = 0.95)
+  check(audited_95$comparison$width[1], 2 * sqrt(sum(acs_moe^2)), tolerance = 1e-12)
+  table_error(audit_table(path, 103819, benchmark_se, 1, moe_level = NA_real_), "moe_level")
+
+  write_csv("area,estimate,moe\r\nKent,19447,1744\r\n\r\nSussex,27441,\r\n")
+  table_error(audit_table(path, 103819, benchmark_se, 1), path,
+              "line 4", "column 'moe'", "value is missing", "enter a finite, nonnegative number")
+  write_csv('area,estimate,moe\nKent,19447,"1,74"\n')
+  table_error(audit_table(path, 103819, benchmark_se, 1), path,
+              "line 2", "column 'moe'", "enter a finite, nonnegative number")
+  write_csv("area,estimate,moe,MOE\nKent,19447,1744,1744\n")
+  table_error(audit_table(path, 103819, benchmark_se, 1), path,
+              "line 1", "column 'moe'", "duplicate column")
+}
+
+check_moe_csv()
+check(audit_table(transform(regions, moe = "unused"), total, 40, radius, level), result)
+check(audit_table(data.frame(estimate = regions$estimate, moe = c(0, 164.485362695147)),
+                  total, 40, radius)$audit$local_variance, 100^2)
+table_error(audit_table(data.frame(estimate = 1200, moe = 0), total, 40, radius),
+            "row 1", "column 'moe'", "must be positive")
+cat("PASS ACS margins agree with independent normal integration and report bad MOE fields\n")
+
+# Equal variances of 2500 give equal weights. At correlation 0.6 their
+# average has variance 2000, so the expected row follows in closed form.
+exported <- audit_row(audit_table(regions, total, 50, radius = 0.6, level = 0.9),
+                      units = "people, all ages")
+direct_margin <- cutoff_by_area(0.9) * 50
+adopted_margin <- cutoff_by_area(0.9) * sqrt(2000)
+expected <- data.frame(
+  choice = "weighted", radius = 0.6, level = 0.9, units = "people, all ages",
+  direct_lower = 2050 - direct_margin, direct_upper = 2050 + direct_margin,
+  direct_width = 2 * direct_margin,
+  benchmark_lower = 2075 - direct_margin, benchmark_upper = 2075 + direct_margin,
+  benchmark_width = 2 * direct_margin,
+  adopted_lower = 2062.5 - adopted_margin, adopted_upper = 2062.5 + adopted_margin,
+  adopted_width = 2 * adopted_margin,
+  width_reduction = 1 - sqrt(2000 / 2500),
+  variance_reduction_lower_bound = 1 - 2000 / 2500
+)
+stopifnot(identical(class(exported), "data.frame"), nrow(exported) == 1L)
+check(exported, expected, tolerance = 1e-12)
+
+csv <- capture.output(utils::write.csv(exported, row.names = FALSE))
+stopifnot(length(csv) == 2L)
+check(utils::read.csv(text = csv), exported, tolerance = 1e-12)
+
+direct <- audit_row(audit_table(regions, total, 80, radius = 1))
+benchmark_only <- audit_row(audit_table(regions, total, 40, radius = 1))
+stopifnot(identical(direct$units, NA_character_), direct$choice == "direct",
+          direct$adopted_width == direct$direct_width,
+          benchmark_only$choice == "benchmark",
+          benchmark_only$adopted_width == benchmark_only$benchmark_width)
+table_error(audit_row(data.frame()), "result of audit_table()")
+table_error(audit_row(result, units = " "), "units", "nonempty")
+cat("PASS table export matches an analytic interval and round-trips as one CSV row\n")

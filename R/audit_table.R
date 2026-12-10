@@ -33,6 +33,7 @@ read_audit_csv <- function(path) {
   if (!file.exists(path) || dir.exists(path) || file.access(path, 4) != 0L) {
     stop("Cannot read regional CSV: ", path, call. = FALSE)
   }
+  csv_line <- function(number) paste0(path, ", line ", number)
   warned <- FALSE
   lines <- withCallingHandlers(readLines(path, encoding = "UTF-8"), warning = function(warning) {
     warned <<- TRUE
@@ -47,16 +48,16 @@ read_audit_csv <- function(path) {
     record <- iconv(record, from = "UTF-8", to = "UTF-8", sub = marker)
     fields <- audit_csv_fields(paste0(record, ","))[[1L]]
     column <- match(TRUE, grepl(marker, fields, fixed = TRUE), nomatch = length(fields) + 1L)
-    audit_table_error(paste("line", invalid), column, "invalid UTF-8; re-export the CSV as UTF-8")
+    audit_table_error(csv_line(invalid), column, "invalid UTF-8; re-export the CSV as UTF-8")
   }
   if (!is.na(nul)) {
     column <- length(audit_csv_fields(lines[nul])[[1L]]) + 1L
-    audit_table_error(paste("line", nul), column, "embedded NUL; re-export the CSV as UTF-8")
+    audit_table_error(csv_line(nul), column, "embedded NUL; re-export the CSV as UTF-8")
   }
   if (length(lines)) lines[1L] <- sub("^\ufeff", "", lines[1L])
   line_numbers <- which(nzchar(trim_audit_field(lines)))
   if (!length(line_numbers)) {
-    audit_table_error("line 1", 1L, "expected a CSV header with estimate and se columns")
+    audit_table_error(csv_line(1L), 1L, "add a CSV header with estimate and either se or moe")
   }
 
   # Consume fields in order and append a delimiter so a final empty field
@@ -66,7 +67,7 @@ read_audit_csv <- function(path) {
   matched <- vapply(fields, function(record) sum(nchar(record)), numeric(1))
   malformed <- which(matched != nchar(records))[1L]
   if (!is.na(malformed)) {
-    audit_table_error(paste("line", line_numbers[malformed]),
+    audit_table_error(csv_line(line_numbers[malformed]),
                       length(fields[[malformed]]) + 1L,
                       "invalid CSV quoting; each record must fit on one line")
   }
@@ -78,7 +79,7 @@ read_audit_csv <- function(path) {
   width <- lengths(fields)
   mismatch <- which(width != length(header))[1L]
   if (!is.na(mismatch)) {
-    location <- paste("line", line_numbers[mismatch])
+    location <- csv_line(line_numbers[mismatch])
     if (width[mismatch] < length(header)) {
       column <- tolower(trim_audit_field(header[width[mismatch] + 1L]))
       audit_table_error(location, sQuote(column, q = FALSE),
@@ -88,13 +89,12 @@ read_audit_csv <- function(path) {
                       "unexpected field; quote values containing commas")
   }
   if (length(fields) == 1L) {
-    audit_table_error(paste("line", line_numbers[1L]), "'estimate'", "expected at least one region")
+    audit_table_error(csv_line(line_numbers[1L]), "'estimate'", "expected at least one region")
   }
   values <- decode(unlist(fields[-1L], use.names = FALSE))
   data <- as.data.frame(matrix(values, ncol = length(header), byrow = TRUE))
   names(data) <- header
-  list(data = data, header = paste("line", line_numbers[1L]),
-       rows = paste("line", line_numbers[-1L]))
+  list(data = data, header = csv_line(line_numbers[1L]), rows = csv_line(line_numbers[-1L]))
 }
 
 audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
@@ -125,7 +125,28 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
   values
 }
 
-audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) {
+moe_cutoff <- function(level, argument) {
+  finite_vector(level, argument, 1L)
+  if (level <= 0 || level >= 1) {
+    stop(argument, " must be strictly between zero and one", call. = FALSE)
+  }
+  central_normal_cutoff(level)
+}
+
+moe_to_se <- function(moe, level = 0.90) {
+  if (!is.numeric(moe) || is.complex(moe) || !is.null(dim(moe)) ||
+      any(!is.finite(moe) | moe < 0)) {
+    stop("moe must be a numeric vector of finite, nonnegative margins of error", call. = FALSE)
+  }
+  se <- moe / moe_cutoff(level, "level")
+  if (any(!is.finite(se))) {
+    stop("Converted standard error is out of numeric range; rescale the margins of error",
+         call. = FALSE)
+  }
+  se
+}
+
+audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, moe_level = 0.90) {
   if (is.character(regions) && length(regions) == 1L && !is.na(regions)) {
     input <- read_audit_csv(regions)
   } else if (is.data.frame(regions)) {
@@ -135,12 +156,16 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) 
   }
 
   columns <- tolower(trim_audit_field(sub("^\ufeff", "", names(input$data))))
-  for (column in c("estimate", "se", "area")) {
+  uncertainty <- if ("moe" %in% columns && !"se" %in% columns) "moe" else "se"
+  for (column in c("estimate", uncertainty, "area")) {
     matches <- sum(columns %in% column)
     label <- sQuote(column, q = FALSE)
-    if (matches > 1L) audit_table_error(input$header, label, "duplicate column")
+    if (matches > 1L) {
+      audit_table_error(input$header, label, paste0("duplicate column; keep one ", label, " column"))
+    }
     if (matches == 0L && column != "area") {
-      audit_table_error(input$header, label, "required column is missing")
+      detail <- if (column == "se") "add an 'se' or 'moe' column" else "add an 'estimate' column"
+      audit_table_error(input$header, label, paste0("required column is missing; ", detail))
     }
   }
   if (!nrow(input$data)) {
@@ -159,13 +184,25 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) 
   }
 
   estimates <- audit_table_numbers(input$data[[match("estimate", columns)]], input$rows, "'estimate'")
-  errors <- audit_table_numbers(input$data[[match("se", columns)]], input$rows, "'se'", nonnegative = TRUE)
+  uncertainty_column <- sQuote(uncertainty, q = FALSE)
+  errors <- audit_table_numbers(input$data[[match(uncertainty, columns)]], input$rows,
+                                uncertainty_column, nonnegative = TRUE)
+  if (uncertainty == "moe") {
+    errors <- errors / moe_cutoff(moe_level, "moe_level")
+    invalid <- which(!is.finite(errors))[1L]
+    if (!is.na(invalid)) {
+      audit_table_error(input$rows[invalid], uncertainty_column,
+                        "converted standard error is out of numeric range; rescale the input values")
+    }
+  }
   total <- sum(estimates)
   se <- norm2(errors)
   variance <- se^2
   if (!is.finite(total)) stop("The sum of regional estimates must be finite", call. = FALSE)
   if (se == 0) {
-    audit_table_error(input$rows[1L], "'se'", "at least one regional standard error must be positive")
+    quantity <- if (uncertainty == "moe") "margin of error" else "standard error"
+    audit_table_error(input$rows[1L], uncertainty_column,
+                      paste("at least one regional", quantity, "must be positive"))
   }
   if (!is.finite(variance) || variance == 0) {
     stop("The regional total variance is out of numeric range; rescale the estimates and standard errors",
@@ -197,15 +234,46 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) 
             class = "benchmarkaudit_table")
 }
 
-print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
-  weight <- x$interval$benchmark_weight
-  choice <- if (weight == 0) {
-    "the direct total"
-  } else if (weight == 1) {
-    "the benchmark alone"
-  } else {
-    "a weighted total"
+audit_total_choice <- function(weight) {
+  if (weight == 0) return("direct")
+  if (weight == 1) return("benchmark")
+  "weighted"
+}
+
+audit_row <- function(x, units = NA_character_) {
+  if (!inherits(x, "benchmarkaudit_table")) {
+    stop("x must be the result of audit_table()", call. = FALSE)
   }
+  if (!is.character(units) || length(units) != 1L ||
+      (!is.na(units) && !nzchar(trim_audit_field(units)))) {
+    stop("units must be one nonempty string or NA_character_", call. = FALSE)
+  }
+
+  comparison <- x$comparison
+  data.frame(
+    choice = audit_total_choice(x$interval$benchmark_weight),
+    radius = x$radius,
+    level = x$interval$level,
+    units = units,
+    direct_lower = comparison$lower[1L],
+    direct_upper = comparison$upper[1L],
+    direct_width = comparison$width[1L],
+    benchmark_lower = comparison$lower[2L],
+    benchmark_upper = comparison$upper[2L],
+    benchmark_width = comparison$width[2L],
+    adopted_lower = comparison$lower[3L],
+    adopted_upper = comparison$upper[3L],
+    adopted_width = comparison$width[3L],
+    width_reduction = x$width_reduction,
+    variance_reduction_lower_bound = x$audit$guaranteed_gain
+  )
+}
+
+print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
+  choice <- switch(audit_total_choice(x$interval$benchmark_weight),
+                   direct = "the direct total",
+                   benchmark = "the benchmark alone",
+                   weighted = "a weighted total")
   percent <- function(fraction) {
     if (fraction == 0) "0%" else sprintf("%#.4g%%", 100 * fraction)
   }

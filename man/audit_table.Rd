@@ -1,23 +1,41 @@
 \name{audit_table}
 \alias{audit_table}
+\alias{moe_to_se}
+\alias{audit_row}
 \alias{print.benchmarkaudit_table}
 \title{Audit a Benchmark for a Regional Sum}
 \usage{
-audit_table(regions, benchmark, benchmark_se, radius, level = 0.95)
+audit_table(regions, benchmark, benchmark_se, radius, level = 0.95,
+            moe_level = 0.90)
+
+moe_to_se(moe, level = 0.90)
+
+audit_row(x, units = NA_character_)
 
 \method{print}{benchmarkaudit_table}(x, ..., details = FALSE)
 }
 \arguments{
   \item{regions}{A data frame or path to a UTF-8 CSV with columns
-  \code{estimate} and \code{se}. Standard errors must be nonnegative and at
-  least one must be positive. Optional \code{area} identifiers must be
-  nonempty and unique. Column names are matched without case or surrounding
-  spaces. Other columns are ignored.}
+  \code{estimate} and either \code{se} (standard error) or \code{moe} (margin
+  of error). If both are present, \code{se} is used. The uncertainty values
+  must be finite and nonnegative, with at least one positive value.
+  Optional \code{area} identifiers must be nonempty and unique. Column names
+  are matched without case or surrounding spaces. Other columns are ignored.}
   \item{benchmark}{An estimate of the sum of the same regions, in the same units.}
-  \item{benchmark_se}{Positive standard error of the benchmark.}
+  \item{benchmark_se}{Positive standard error of the benchmark. If given a
+  benchmark margin of error, convert it with \code{moe_to_se()}.}
   \item{radius}{An assumed bound between zero and one on sampling overlap.}
-  \item{level}{Central confidence level, strictly between zero and one.}
+  \item{level}{Central confidence level, strictly between zero and one. For
+  \code{audit_table()}, this is the level of the output intervals. For
+  \code{moe_to_se()}, it is the level at which the margins were calculated.}
+  \item{moe_level}{Central confidence level of the regional margins of error,
+  strictly between zero and one. Used when the input has a \code{moe} column
+  and no \code{se} column.}
+  \item{moe}{Numeric vector of finite, nonnegative margins of error (half
+  widths of two-sided normal intervals).}
   \item{x}{An object returned by \code{audit_table()}.}
+  \item{units}{Optional nonempty label for the units of the input estimates.
+  If omitted, the label is missing.}
   \item{...}{Additional arguments passed to the print methods for the
   interval comparison and, when shown, the diagnostics.}
   \item{details}{Logical. Print the full audit and adopted interval diagnostics
@@ -25,9 +43,15 @@ audit_table(regions, benchmark, benchmark_se, radius, level = 0.95)
 }
 \description{
 Audit the precision gain from a noisy benchmark and compute a robust interval
-for the regional sum from published estimates and standard errors.
+for the regional sum from published estimates and standard errors or normal
+margins of error.
 }
 \details{
+To recover a standard error from a margin of error, divide by the standard
+normal quantile at probability \eqn{(1 + \mathrm{level})/2}. Published margins
+and multipliers may be rounded. For example, ACS uses 1.645 for its 90\%
+count margins, while the normal quantile is about 1.644854.
+
 Regional sampling errors are modeled as jointly normal and uncorrelated with
 one another. The local estimate is the direct sum without shrinkage, and its
 variance is the sum of the squared regional standard errors. Under this
@@ -53,7 +77,9 @@ lines. Keep each record on one line. Use a decimal point and quote fields
 containing comma thousands separators, for example \code{"1,250.50"}.
 }
 \value{
-A list of class \code{benchmarkaudit_table} with these entries.
+\code{moe_to_se()} returns a numeric vector of standard errors in the input
+units. \code{audit_table()} returns a list of class
+\code{benchmarkaudit_table} with these entries.
 \describe{
   \item{\code{audit}, \code{interval}}{The results of
   \code{\link{benchmark_audit}()} and \code{\link{robust_interval}()} for the
@@ -66,6 +92,26 @@ A list of class \code{benchmarkaudit_table} with these entries.
   saved by adopting the robust interval.}
 }
 The print method returns \code{x} invisibly.
+
+\code{audit_row()} returns a one-row data frame for export with
+\code{write.csv(..., row.names = FALSE)}. It has these columns.
+\describe{
+  \item{\code{choice}}{The adopted total, recorded as \code{"direct"},
+  \code{"benchmark"}, or \code{"weighted"}.}
+  \item{\code{radius}, \code{level}, \code{units}}{The overlap radius,
+  interval confidence level, and input units label.}
+  \item{\code{direct_lower}, \code{direct_upper}, \code{direct_width}}{The
+  direct total's endpoints and full width.}
+  \item{\code{benchmark_lower}, \code{benchmark_upper}, \code{benchmark_width}}{The
+  benchmark-alone endpoints and full width.}
+  \item{\code{adopted_lower}, \code{adopted_upper}, \code{adopted_width}}{The
+  adopted interval's endpoints and full width.}
+  \item{\code{width_reduction}}{The fraction of direct interval width saved.}
+  \item{\code{variance_reduction_lower_bound}}{The lower bound on the fraction
+  of direct variance saved by updates with known covariance.}
+}
+The endpoints and widths are in the input units and are returned at full
+precision.
 }
 \seealso{\code{\link{fit_local}()} for a model with a prior or a full regional
 sampling covariance matrix.}
@@ -75,4 +121,5 @@ regions <- data.frame(estimate = x$y, se = sqrt(diag(x$D)))
 result <- audit_table(regions, x$z, x$s, radius = 0.6)
 print(result)
 print(result, details = TRUE)
+audit_row(result, units = x$unit)
 }
