@@ -2,13 +2,27 @@
 
 [Install the package](../README.md#install) before running the R examples.
 
-## Compare two overlap bounds
+## Download the example CSV
 
-Download the British Columbia example and compare two
-[overlap bounds](#choosing-an-overlap-bound).
+Run these commands in an empty folder. The second command shows the header and
+first row.
 
 ```sh
 curl -fL -o regional-example.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv
+head -n 2 regional-example.csv
+```
+
+```text
+area,estimate,se
+East Kootenay,"48,600",1989.83
+```
+
+## Compare two overlap bounds
+
+Use the [downloaded CSV](#download-the-example-csv) to compare two
+[overlap bounds](#choosing-an-overlap-bound).
+
+```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
 print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6))
@@ -16,18 +30,38 @@ print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 1))
 '
 ```
 
+The two reports start with these lines, respectively.
+
+```text
+At overlap radius 0.6, use a weighted total.
+The adopted interval is 10.54% narrower than the direct interval.
+```
+
+```text
+At overlap radius 1, use the direct total.
+The adopted interval has the same width as the direct interval.
+```
+
 See the [width comparison](#how-much-narrower-is-the-interval) for the results.
+
+```sh
+Rscript --vanilla -e '?benchmarkaudit::audit_table'
+```
+
+This opens the R help page titled “Audit a Benchmark for a Regional Sum.”
 
 ## Prepare a CSV and print diagnostics
 
-Download `regional-example.csv` with the [curl command above](#compare-two-overlap-bounds)
+Download `regional-example.csv` with the [curl command above](#download-the-example-csv)
 and run the example in the same folder.
 
-Use a data frame or a UTF-8 CSV with `estimate` and `se` or `moe`. Use the same
-units, population and period for the benchmark and regions, and check that the
-regions form a partition of the total. For ordinary
-ACS counts with a 90% margin of error, divide that margin by 1.645 to get the
-standard error. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
+Use a data frame or a UTF-8 CSV with one row per region. Supply `estimate` and
+either `se` or `moe`. If both are present, the package uses `se`.
+
+Use the same units, population and period for the benchmark and regions. Check
+that the regions form a partition of the total and supply a positive benchmark
+standard error. For ordinary ACS counts with a 90% margin of error, divide
+that margin by 1.645 to get the standard error. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
 
 Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
 use `print(result, details = TRUE)`.
@@ -38,6 +72,20 @@ library(benchmarkaudit)
 result <- audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6)
 print(result, details = TRUE)
 '
+```
+
+The installed example also prints diagnostics. It uses counts in thousands of
+people from the same survey.
+
+```sh
+Rscript --vanilla -e 'example("audit_table", "benchmarkaudit")'
+```
+
+Both runs include these lines.
+
+```text
+Zero gain is unattainable at this radius.
+The zero_gain_feasible flag applies over the full 0-1 range.
 ```
 
 ## Audit published ACS margins
@@ -68,6 +116,17 @@ write.csv(audit_row(x, units = "people"), stdout(), row.names = FALSE)
 "benchmark",1,0.95,"people",98604.1706612939,109033.829338706,10429.6586774122,98797.7092933252,108840.290706675,10042.5814133496,98797.7092933252,108840.290706675,10042.5814133496,0.0371131286300749,0.0728488729434373,103819,1
 ```
 
+To see the arguments for exporting an audit row, run this command.
+
+```sh
+Rscript --vanilla -e 'args(benchmarkaudit::audit_row)'
+```
+
+```text
+function (x, units = NA_character_, design = NULL)
+NULL
+```
+
 ### Check overlap with survey replicates
 
 Use the matched replicate estimates bundled in the installed package to
@@ -94,6 +153,16 @@ print(c(overlap = overlap))
 '
 ```
 
+```text
+        point_difference max_replicate_difference
+                       0                        0
+           direct benchmark
+SE        2561.45   2561.45
+width_95 10040.71  10040.71
+overlap
+      1
+```
+
 [ACS design results](../validation/acs_design.csv)
 
 `replicate_covariance()` estimates the joint sampling covariance. When the
@@ -102,6 +171,20 @@ cross-covariance `cross`. Divide the inner product with `cross` by the
 benchmark variance and take the square root. The example gives overlap 1
 because the benchmark repeats the regional sum. Use `?replicate_covariance`
 for the required inputs and [the method](../paper/method.md) for the formula.
+
+The installed example shows how to build a covariance matrix from sample
+replicates with shrinkage.
+
+```sh
+Rscript --vanilla -e 'example("replicate_covariance", "benchmarkaudit")'
+```
+
+```text
+     [,1] [,2] [,3]
+[1,]  1.0  0.9  1.8
+[2,]  0.9  1.0  1.8
+[3,]  1.8  1.8  4.0
+```
 
 ## Review a monthly health table
 
@@ -112,6 +195,13 @@ the review with the installed package.
 curl -fL -o health-counties.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/health-counties.csv
 curl -fL -o health-states.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/health-states.csv
 Rscript --vanilla -e 'benchmarkaudit::audit_month("health-counties.csv", "health-states.csv", "review.csv")'
+```
+
+From `examples/` in a [local checkout](#get-the-source), run this equivalent
+command.
+
+```sh
+Rscript --vanilla review-month.R health-counties.csv health-states.csv review.csv
 ```
 
 The console gives the review count and output path. The report lists the groups
@@ -164,6 +254,18 @@ Rscript --vanilla -e 'benchmarkaudit::audit_month("release-counties.csv", "relea
 ```text
 6 of 8 groups ready to publish. 2 need review.
 Wrote release.csv
+```
+
+From `examples/` in a [local checkout](#get-the-source), run this command to
+write the same table to `pub.csv`.
+
+```sh
+Rscript review-month.R release-counties.csv release-states.csv release-sources.csv pub.csv
+```
+
+```text
+6 of 8 groups ready to publish. 2 need review.
+Wrote pub.csv
 ```
 
 Change the output path to `release.md` for a table to paste into a brief.
@@ -241,8 +343,8 @@ additivity relationship. [Replicate covariance help](../man/replicate_covariance
 In the [CSV example](#compare-two-overlap-bounds), setting
 `radius = 0.6` gives an interval about 103,641 people wide, 10.54% narrower
 than the direct sum. At `radius = 1` the benchmark gets zero weight and the
-width returns to about 115,849 people. These are fixed-total intervals under a
-model with uncorrelated regional sampling errors. The published provincial count
+width returns to about 115,849 people. The variance reduction bound applies to
+updates that know the covariance. The published provincial count
 and the sum of the regional counts differ by only 200 people, within rounding
 tolerance. For an exhaustive partition with common replicate weights, the
 unrounded counts would add in every replicate. The public Canadian margins
@@ -259,6 +361,8 @@ survey scales. At `radius = 0.20` the budget-only interval for the total is
 
 - A benchmark can repeat the regional sum. Check for exact additivity in
   [matched replicates](#audit-published-acs-margins) when available.
+  The [Texas uninsured count case](case-sahie-texas.md) shows how calibration
+  can produce the same total.
 - A large overlap bound cannot correct a misspecified regional covariance. In
   one split-replicate fit the nominal 95% interval covered about 84.35% under
   the evaluation covariance even at `radius = 1`. [Metro split-replicate checks](../validation/review_acs_metro_calibration.csv)
@@ -266,9 +370,13 @@ survey scales. At `radius = 0.20` the budget-only interval for the total is
   area values. A fixed-truth stress case with a large shift in one area gives
   that area's interval 81.56% analytic coverage. [Fixed-truth results](../validation/conditional_stress.csv)
 
-The package handles one noisy linear benchmark and treats the supplied error
-scales as known. Rates with varying denominator shares may require a model for
-the weights. [Derivations and study details](../paper/method.md) · [Validation files](../validation/README.md)
+The CSV audit uses a Gaussian sampling model with zero covariance between
+regions. Its intervals cover a fixed true total without a prior. The package
+handles one noisy linear benchmark and treats the supplied error scales as
+known.
+
+Rates with varying denominator shares may require a model for the weights.
+[Derivations and study details](../paper/method.md) · [Validation files](../validation/README.md)
 
 ## Get the source
 
@@ -282,6 +390,18 @@ cd benchmarkaudit
 ## Explore the precomputed scenarios
 
 Open `docs/index.html` in a browser from the [local checkout](#get-the-source).
+On macOS, run this command from the repository root.
+
+```sh
+open docs/index.html
+```
+
+The page opens with the title “Benchmark Overlap Audit” and an “Interval
+coverage” chart. The default chart reports the following.
+
+```text
+For nominal 95% intervals, coverage is 84.30% under independence, 95.00% with known covariance, and 95.00% for the budget-only interval.
+```
 
 ## Run the package tests
 

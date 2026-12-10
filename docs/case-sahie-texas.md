@@ -9,6 +9,18 @@ The data are released under CC0 1.0. [Release](https://www.census.gov/data/datas
 
 ## Prepare the input
 
+From the root of a local checkout, compare the state count in the first data
+row with the sum of the county counts in the prepared CSV.
+
+```sh
+awk -F, 'NR==2{print $2} NR>2{s+=$2} END{print s}' examples/sahie-texas.csv
+```
+
+```text
+5024269
+5024269
+```
+
 Start in an empty folder. Keep the Texas state row and all 254 county rows for
 the under-65 group, across all incomes, races, and both sexes. The `NUI` and
 `nui_moe` fields are in people. The archive says a zero margin means less than

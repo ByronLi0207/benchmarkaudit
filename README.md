@@ -47,44 +47,22 @@ Adopted         2667879 2771521 103641.2
 With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
 ```
 
-At `radius = 0.6`, regional errors can explain up to 36% of the benchmark's sampling variance.
-At `radius = 1`, the adopted interval is the direct interval, about 115,849 people wide.
-The variance reduction bound applies to updates that know the covariance.
-
 ## More commands
 
-Install the package for the R examples. The chart uses a local checkout.
+After installing the package, run the R help and example commands from any folder.
+In a local checkout, run the monthly commands in `examples/` and the Texas command at the root.
 
-| Task | Command or guide |
+| Task | Command |
 | --- | --- |
-| Download the example CSV | `curl -fL -o regional-example.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv` |
-| Compare two overlap bounds | [Compare the intervals](docs/results.md#compare-two-overlap-bounds) |
-| Look up the CSV format or print details | Download `regional-example.csv` with the first command, then [print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics). |
-| Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) using the installed package data. |
-| Review a monthly health release | [Export a grouped review with design notes](docs/results.md#review-a-monthly-health-table) |
-| Prepare a monthly table for publication | [Download the inputs and export a release table](docs/results.md#prepare-a-monthly-table-for-publication) |
-| Compare county and state health insurance counts | Download the release and prepare `sahie-texas.csv` in the [Texas uninsured count case](docs/case-sahie-texas.md). |
-| Use a regional model with a prior | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) using the installed package data. |
-| Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) using the installed package data. |
-| Explore the precomputed scenarios | [Open the chart from a local checkout](docs/results.md#explore-the-precomputed-scenarios) |
+| [Compare overlap bounds](docs/results.md#compare-two-overlap-bounds) | `Rscript --vanilla -e '?benchmarkaudit::audit_table'` |
+| [Print CSV diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) | `Rscript --vanilla -e 'example("audit_table", "benchmarkaudit")'` |
+| [Review a monthly table](docs/results.md#review-a-monthly-health-table) | `Rscript --vanilla review-month.R health-counties.csv health-states.csv review.csv` |
+| [Prepare a release table](docs/results.md#prepare-a-monthly-table-for-publication) | `Rscript review-month.R release-counties.csv release-states.csv release-sources.csv pub.csv` |
+| [Export an ACS audit](docs/results.md#audit-published-acs-margins) | `Rscript --vanilla -e 'args(benchmarkaudit::audit_row)'` |
+| [Check survey overlap](docs/results.md#check-overlap-with-survey-replicates) | `Rscript --vanilla -e 'example("replicate_covariance", "benchmarkaudit")'` |
+| [Texas uninsured count case](docs/case-sahie-texas.md#prepare-the-input) | `awk -F, 'NR==2{print $2} NR>2{s+=$2} END{print s}' examples/sahie-texas.csv` |
 
-## Input format
-
-- Use a data frame or a UTF-8 CSV with one row per region.
-- Supply `estimate` and either `se` or `moe`. If you supply both, the package uses `se`.
-- Use the same units, population and period for the benchmark and regions.
-- Check that the regions form a partition of the total. Supply a positive benchmark standard error.
-- For ordinary 90% ACS count margins, divide by 1.645 to get the standard error. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
-
-## Assumptions and limits
-
-- The CSV calculation uses a Gaussian sampling model with zero covariance between regions.
-- The CSV intervals cover a fixed true total. The calculation uses no prior.
-- The calculation handles one benchmark at a time and treats the error scales as known.
-- With marginal standard errors alone, use `radius = 1` for the full-range comparison.
-- With a prior, coverage averages over the stated prior and sampling errors. It can vary at particular true totals.
-
-[Choosing a bound and interpreting the results](docs/results.md) · [Method](paper/method.md)
+The [usage guide](docs/results.md) gives the full commands, outputs, and model assumptions.
 
 ## Tests
 
