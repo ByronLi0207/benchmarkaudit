@@ -12,6 +12,12 @@ install.packages("remotes", repos = "https://cloud.r-project.org")
 remotes::install_github("ByronLi0207/benchmarkaudit")
 ```
 
+If the GitHub API is rate limited, install from the source archive.
+
+```r
+remotes::install_url("https://github.com/ByronLi0207/benchmarkaudit/archive/refs/heads/main.tar.gz")
+```
+
 ## Check a regional total from a CSV
 
 This example checks a published count for British Columbia. The CSV contains
@@ -42,27 +48,20 @@ With known covariance, the lower bound on variance reduction is 19.96% of the di
 ```
 
 At `radius = 0.6`, regional errors can explain up to 36% of the benchmark's sampling variance.
-The adopted interval is 10.54% narrower than the direct sum.
+At `radius = 1`, the adopted interval is the direct interval, about 115,849 people wide.
 The variance reduction bound applies to updates that know the covariance.
 
 ## More commands
 
-| Task | Command | Guide |
-| --- | --- | --- |
-| Download the example CSV | `curl -fL -o regional-estimates.csv` | [Get the CSV](docs/results.md#compare-two-overlap-bounds) |
-| Compare two overlap bounds | `Rscript --vanilla -e` with `audit_table()` at `radius = 0.6` and `radius = 1` | [Compare the intervals](docs/results.md#compare-two-overlap-bounds) |
-| Look up the CSV format | `?audit_table` | [Prepare the input](docs/results.md#prepare-a-csv-and-print-diagnostics) |
-| Print the calculation details | `print(result, details = TRUE)` | [Print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) |
-| Export a row from published ACS margins | `moe_to_se()`, `audit_row(x, units = "people")`, `write.csv(..., row.names = FALSE)` | [Export the ACS audit](docs/results.md#audit-published-acs-margins) |
-| Use a regional model with a prior | `cchs_example()`, `fit_local()`, `robust_interval(..., radius = 0.95)` | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) |
-| Estimate overlap from matched survey replicates | `?replicate_covariance` | [Use survey replicates](docs/results.md#check-overlap-with-survey-replicates) |
-| Explore the precomputed scenarios | Open `docs/index.html` | [Open the chart](docs/results.md#explore-the-precomputed-scenarios) |
-| Get a source checkout | `git clone https://github.com/ByronLi0207/benchmarkaudit.git`, then `cd benchmarkaudit` | [Get the source](docs/results.md#run-the-package-tests) |
-| Run source and package checks | `make test check` or `make check` | [Run the tests](docs/results.md#run-the-package-tests) |
-| Check the chart data | `make verify-demo` or `node tools/verify-demo.cjs` | [Check the chart](docs/results.md#check-the-chart) |
-| Check the chart layout in Chrome | `make browser-check` or `node tools/test-chart.cjs` | [Check the chart](docs/results.md#check-the-chart) |
-| Run both chart checks | `make verify-demo browser-check` | [Check the chart](docs/results.md#check-the-chart) |
-| Recompute the study | `make validation` | [Recompute the results](docs/results.md#recompute-the-study) |
+| Task | Command or guide |
+| --- | --- |
+| Download the example CSV | `curl -fL -o regional-estimates.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv` |
+| Compare two overlap bounds | [Compare the intervals](docs/results.md#compare-two-overlap-bounds) |
+| Look up the CSV format or print details | [Prepare the input and print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) |
+| Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) |
+| Use a regional model with a prior | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) |
+| Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) |
+| Explore the precomputed scenarios | [Open the chart](docs/results.md#explore-the-precomputed-scenarios) |
 
 ## Input format
 
@@ -84,7 +83,7 @@ The variance reduction bound applies to updates that know the covariance.
 
 ## Tests
 
-Run `make test check` from a source checkout with `make`, `uv` and R 4.5.2.
+[Run the package tests, check the chart, or reproduce the study](docs/results.md#run-the-package-tests).
 
 The package uses the [MIT license](LICENSE). The examples use Statistics Canada's
 *Health characteristics, two-year period estimates*, table 13-10-0972-01, under the

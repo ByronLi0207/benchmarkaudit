@@ -64,10 +64,13 @@ model and assumed bound. Their widths are based on the model's standard
 errors before rounding the endpoints.
 
 The default printout compares the three intervals and reports the reduction
-in width from the direct interval to the adopted interval. The variance
-reduction lower bound refers to updates computed with the true covariance
-known and is measured relative to the direct total's variance. Its calculation
-minimizes the variance reduction across the allowed covariances.
+in width from the direct interval to the adopted interval. If the totals differ
+by more than three times the largest standard error of their difference under
+the overlap bound, the printout asks you to check the period and coverage
+before choosing a total. The variance reduction lower bound refers to updates
+computed with the true covariance known and is measured relative to the direct
+total's variance. Its calculation minimizes the variance reduction across the
+allowed covariances.
 The diagnostic \code{audit$zero_gain_feasible} refers to the full radius range
 from zero to one. At the supplied radius, zero variance reduction is possible
 when \code{audit$zero_gain_radius <= radius}.

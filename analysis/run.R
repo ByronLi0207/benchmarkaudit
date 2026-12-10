@@ -34,8 +34,7 @@ for (target_id in names(cchs$targets)) {
   target <- cchs$targets[[target_id]]$vector
   setup <- prepare_target(cchs, fit, target)
   summaries[[target_id]] <- list(id = target_id,
-                                  label = if (target_id == "total") "Provincial total" else cchs$targets[[target_id]]$label,
-                                  cancellationRadius = benchmark_audit(fit, cchs$w, cchs$s, target, 0)$zero_gain_radius)
+                                 label = if (target_id == "total") "Provincial total" else cchs$targets[[target_id]]$label)
   for (direction_id in names(setup$directions)) {
     direction_rows[[length(direction_rows) + 1L]] <- data.frame(
       target = target_id, direction = direction_id, area = cchs$labels,
@@ -130,20 +129,15 @@ checks <- c(
   sprintf("Maximum fixed-truth analytic-versus-simulated coverage gap: %.6g", max(stress_errors)),
   "All independent references, witnesses, monotonicity and calibration assertions passed."
 )
-review_acs <- run_review_acs(acs$counts)
-withheld <- subset(review_acs, target == "withheld_county")
-review <- run_review_comparisons(cchs, seed = seed + 2L, repetitions = repetitions)
-review$partialPartition <- list(county = withheld$withheld_county, overlap = withheld$design_overlap,
-                                varianceGain = withheld$known_covariance_gain)
-review$fixedTruthCoverage <- subset(conditional, target == "area" &
-  truth == "selected_area_plus_15pp" & method == "robust")$analytic_coverage
+run_review_acs(acs$counts)
+run_review_comparisons(cchs, seed = seed + 2L, repetitions = repetitions)
 metro <- read_acs_metro()
 earlier_metro <- read_acs_metro(path = "inst/extdata/acs_metro_b17001_2019.csv")
-review$metro <- run_review_metro(metro, repetitions, seed + 3L)
+invisible(run_review_metro(metro, repetitions, seed + 3L))
 run_review_vintage(metro, earlier_metro)
 run_review_refits(cchs, metro, earlier_metro, seed + 6L, default_radius)
 run_rank_example()
 write_report(cchs, observed, sensitivity, unname(summaries), scenarios, simulations,
              conditional, do.call(rbind, witness_rows), do.call(rbind, direction_rows),
-             checks, seed, repetitions, default_radius, review)
+             checks, default_radius)
 cat(checks, sep = "\n")

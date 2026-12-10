@@ -229,9 +229,20 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
     row.names = c("Direct total", "Benchmark alone", "Adopted")
   )
   # Compare standard errors so endpoint rounding does not affect the reduction.
-  structure(list(audit = audit, interval = interval, comparison = comparison,
-                 radius = radius, width_reduction = (se - interval$sd) / se),
-            class = "benchmarkaudit_table")
+  result <- structure(list(audit = audit, interval = interval, comparison = comparison,
+                           radius = radius, width_reduction = (se - interval$sd) / se),
+                      class = "benchmarkaudit_table")
+
+  # The difference has its largest SE at correlation -radius.
+  # Scale before squaring, or before subtracting if the raw gap overflowed.
+  scale <- max(se, benchmark_se)
+  gap <- abs(total - benchmark)
+  scaled_gap <- if (is.finite(gap)) gap / scale else abs(total / scale - benchmark / scale)
+  direct_se <- se / scale
+  reference_se <- benchmark_se / scale
+  difference_se <- sqrt(direct_se^2 + reference_se^2 + 2 * radius * direct_se * reference_se)
+  if (scaled_gap > 3 * difference_se) attr(result, "totals_disagree") <- TRUE
+  result
 }
 
 audit_total_choice <- function(weight) {
@@ -277,7 +288,11 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
   percent <- function(fraction) {
     if (fraction == 0) "0%" else sprintf("%#.4g%%", 100 * fraction)
   }
-  cat("At overlap radius ", format(x$radius, trim = TRUE), ", use ", choice, ".\n", sep = "")
+  if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) {
+    cat("The totals are far apart. Check the period and coverage before choosing a total.\n")
+  } else {
+    cat("At overlap radius ", format(x$radius, trim = TRUE), ", use ", choice, ".\n", sep = "")
+  }
   if (x$width_reduction > 0) {
     cat("The adopted interval is ", percent(x$width_reduction),
         " narrower than the direct interval.\n", sep = "")

@@ -25,6 +25,9 @@ main <- function() {
   dir.create(".build")
   expect_success(file.path(R.home("bin"), "R"), c("CMD", "INSTALL", "-l", ".build", "."),
                  "R CMD INSTALL")
+  bug_reports <- packageDescription("benchmarkaudit", lib.loc = ".build", fields = "BugReports")
+  stopifnot(identical(bug_reports, "https://github.com/ByronLi0207/benchmarkaudit/issues"))
+  cat("PASS archive bug reports route.\n")
   loadNamespace("benchmarkaudit", lib.loc = ".build")
   fit_from_source <- getExportedValue("benchmarkaudit", "fit_local")
   stopifnot(isTRUE(all.equal(fit_from_source(3, 0, matrix(4), matrix(1))$mean, 2.4)))

@@ -1,5 +1,7 @@
 # Using benchmarkaudit
 
+[Install the package](../README.md#install) before running the R examples.
+
 ## Compare two overlap bounds
 
 The example uses British Columbia survey counts and approximate standard errors
@@ -61,7 +63,7 @@ standard error. [ACS technical documentation](https://www2.census.gov/programs-s
 Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
 use `print(result, details = TRUE)`.
 
-Run this in the directory where you downloaded the example CSV.
+Run this in the directory where you [downloaded the example CSV](#compare-two-overlap-bounds).
 
 ```r
 library(benchmarkaudit)
@@ -71,9 +73,14 @@ print(result, details = TRUE)
 
 ## Audit published ACS margins
 
-Run from the cloned repository root. This example uses 90% margins for
-Delaware poverty counts from 2020–2024 ACS B17001 and assumes zero county
-covariance. The state count equals the county sum in all 80 matched replicates.
+For Delaware poverty counts from 2020–2024 ACS B17001, the state count equals
+the county sum in the release and in all 80 matched replicates. Both have a
+design standard error of 2,561.45 people and a 95% interval 10,040.71 people
+wide. The state count adds zero precision under the matched design.
+
+The CSV below demonstrates `audit_row()` with published 90% margins. Its
+3.71% width reduction comes from assuming zero covariance between counties.
+Run this export from the [source checkout](#run-the-package-tests).
 
 ```sh
 Rscript --vanilla -e '
@@ -89,6 +96,32 @@ write.csv(audit_row(x, units = "people"), stdout(), row.names = FALSE)
 "choice","radius","level","units","direct_lower","direct_upper","direct_width","benchmark_lower","benchmark_upper","benchmark_width","adopted_lower","adopted_upper","adopted_width","width_reduction","variance_reduction_lower_bound"
 "benchmark",1,0.95,"people",98604.1706612939,109033.829338706,10429.6586774122,98797.7092933252,108840.290706675,10042.5814133496,98797.7092933252,108840.290706675,10042.5814133496,0.0371131286300749,0.0728488729434373
 ```
+
+Recompute the matched-design result with the replicate estimates bundled in
+the installed package. The ACS variance factor is `4 / 80`.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+a <- subset(read.csv(system.file("extdata", "acs_b17001.csv", package = "benchmarkaudit")),
+            measure == "below_poverty")
+state <- a$level == "state"
+p <- as.matrix(a[sprintf("rep%02d", 1:80)])
+point_difference <- a$estimate[state] - sum(a$estimate[!state])
+max_replicate_difference <- max(abs(p[state, ] - colSums(p[!state, ])))
+V <- replicate_covariance(p - a$estimate, 4 / 80)
+D <- V[!state, !state]
+cross <- V[!state, state]
+benchmark_var <- V[state, state]
+se <- sqrt(c(direct = sum(D), benchmark = benchmark_var))
+overlap <- sqrt(sum(cross * solve(D, cross)) / benchmark_var)
+print(c(point_difference = point_difference, max_replicate_difference = max_replicate_difference))
+print(round(rbind(SE = se, width_95 = 2 * qnorm(0.975) * se), 2))
+print(c(overlap = overlap))
+'
+```
+
+[ACS design results](../validation/acs_design.csv)
 
 ## Use a regional model with a prior
 
@@ -113,10 +146,13 @@ round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2)
 
 ## Check overlap with survey replicates
 
-For matched survey replicates, use `?replicate_covariance` to estimate the
-joint sampling covariance. The calculation handles one benchmark at a time.
-
-[Choosing a bound and interpreting the results](#choosing-an-overlap-bound) · [Method](../paper/method.md)
+The [matched-replicate example](#audit-published-acs-margins) uses
+`replicate_covariance()` to estimate the joint sampling covariance. When the
+regional block `D` is positive definite, compute overlap by solving `D` against
+the benchmark cross-covariance `cross`. Divide the inner product with `cross`
+by the benchmark variance and take the square root. The example gives overlap
+1 because the benchmark repeats the regional sum. Use `?replicate_covariance`
+for the required inputs and [the method](../paper/method.md) for the formula.
 
 ## Choosing an overlap bound
 
@@ -154,10 +190,8 @@ survey scales. At `radius = 0.20` the budget-only interval for the total is
 
 ## When the calculation can fail
 
-- A benchmark can repeat the regional sum. In the Delaware ACS example, the
-  published state count and all 80 matched replicates equal the county sums.
-  The fitted model gains zero from the duplicate. An independence assumption
-  would suggest a 49.83% drop in variance. [ACS design results](../validation/acs_design.csv)
+- A benchmark can repeat the regional sum. Check for exact additivity in
+  [matched replicates](#audit-published-acs-margins) when available.
 - A large overlap bound cannot correct a misspecified regional covariance. In
   one split-replicate fit the nominal 95% interval covered about 84.35% under
   the evaluation covariance even at `radius = 1`. [Metro split-replicate checks](../validation/review_acs_metro_calibration.csv)
@@ -175,8 +209,8 @@ Open [`docs/index.html`](index.html) in a browser from a source checkout to expl
 
 ## Run the package tests
 
-Run from a source checkout with `make`, `uv` and R 4.5.2. The test target uses
-`uv` to run the Python version in `runtime.lock`.
+Use Git to get the source. Run the tests with `make`, `uv` and R 4.5.2.
+The test target uses the Python version in `runtime.lock`.
 
 ```sh
 git clone https://github.com/ByronLi0207/benchmarkaudit.git
@@ -186,23 +220,15 @@ make test check
 
 Run `make check` for the standard R package checks.
 
-## Check the chart
+### Check the chart
 
-With Node.js 22 or later and Chrome, run `make verify-demo browser-check`.
-`make verify-demo` exits nonzero on a version or data mismatch.
+From the checkout, run `make verify-demo` with Node.js 22 or later to compare
+the chart data with the validation tables. With Chrome also installed, run
+`make browser-check` to check the layout.
 
-```text
-node tools/verify-demo.cjs
-Chart data matches the validation tables. See validation/README.md for sources.
-node tools/test-chart.cjs
-1280px: chart, slider endpoints, and labels are usable in both views.
-390px: chart, slider endpoints, and labels are usable in both views.
-320px: chart, slider endpoints, and labels are usable in both views.
-```
+### Recompute the study
 
-Run `make verify-demo` to compare the chart data with the validation tables,
-and `make browser-check` to exercise the chart.
-
-## Recompute the study
-
-Run `make validation` to recompute the study with the bundled data.
+From the checkout, run `make validation` with R 4.5.2 to regenerate the
+tables and chart data. Run `make figures` with `uv` to redraw the sensitivity
+figure from those tables. Run `make all` to test, rebuild and verify the study.
+[Validation outputs](../validation/README.md)

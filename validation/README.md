@@ -1,8 +1,6 @@
 # Reproduction and validation outputs
 
-Run `make all` from the repository root to reproduce the tables, static explorer data, and sensitivity figure. `make validation` regenerates the tables and explorer data with the reference R version. `make figures` renders the sensitivity figure from those tables with the locked plotting environment. The reference environment is recorded in [runtime.lock](../runtime.lock), and the proper Gaussian prior and sensitivity inputs are defined in [the analysis](../analysis/).
-
-For maintenance, `make test` runs the regression tests and `make check` runs the standard R package checks. `make verify-demo` uses Node.js 22 or later to compare the published explorer data with the validation tables without changing any files.
+Use the [guide](../docs/results.md#run-the-package-tests) to run tests, check the chart, and reproduce the study. The reference environment is recorded in [runtime.lock](../runtime.lock), and the proper Gaussian prior and sensitivity inputs are defined in [the analysis](../analysis/).
 
 | Output | Contents |
 | --- | --- |

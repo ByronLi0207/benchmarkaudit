@@ -73,6 +73,29 @@ check(large_center$comparison$width / (2 * qnorm(0.975) * 2e-162),
 check(large_center$width_reduction, 1 - sqrt(0.8))
 cat("PASS table compares widths and keeps zero-gain diagnostics in the detailed printout\n")
 
+check_discrepant_totals <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  writeLines(c("area,estimate,se,period", "North,42500,650,2025",
+               "Central,58100,790,2025", "South,36800,540,2025"), path)
+  mismatched <- audit_table(path, 158900, 1000, radius = 0.6)
+  output <- capture.output(print(mismatched))
+  if (!grepl("Check the period and coverage before choosing a total", output[1], fixed = TRUE)) {
+    stop("Expected a coverage check before relying on far-apart totals. Got: ", output[1])
+  }
+  stopifnot(!any(grepl("use a weighted total", output, fixed = TRUE)),
+            any(grepl("95% confidence intervals", output, fixed = TRUE)),
+            audit_row(mismatched)$choice == "weighted")
+
+  # A gap of 5000 exceeds three difference SEs at radius zero but not at 0.6.
+  bounded <- capture.output(print(audit_table(path, 142400, 1000, radius = 0.6)))
+  independent <- capture.output(print(audit_table(path, 142400, 1000, radius = 0)))
+  stopifnot(bounded[1] == "At overlap radius 0.6, use a weighted total.",
+            grepl("Check the period and coverage", independent[1], fixed = TRUE))
+}
+check_discrepant_totals()
+cat("PASS far-apart totals call for a coverage check before an adoption recommendation\n")
+
 for (case in list(c(40, 1, 0.36), c(80, 0, 0), c(50, 0, 0))) {
   boundary <- audit_table(regions, total, case[1], radius = 1)
   check(boundary$interval$benchmark_weight, case[2])
