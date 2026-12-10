@@ -10,9 +10,9 @@ audit_table(regions, benchmark, benchmark_se, radius, level = 0.95,
 
 moe_to_se(moe, level = 0.90)
 
-audit_row(x, units = NA_character_)
+audit_row(x, units = NA_character_, design = NULL)
 
-\method{print}{benchmarkaudit_table}(x, ..., details = FALSE)
+\method{print}{benchmarkaudit_table}(x, ..., details = FALSE, design = NULL)
 }
 \arguments{
   \item{regions}{A data frame or path to a UTF-8 CSV with columns
@@ -41,6 +41,14 @@ audit_row(x, units = NA_character_)
   interval comparison and, when shown, the diagnostics.}
   \item{details}{Logical. Print the full audit and adopted interval diagnostics
   when \code{TRUE}.}
+  \item{design}{Optional list of design notes for the current result.
+  Set \code{county_calibrated} to \code{"yes"}, \code{"no"} or
+  \code{"unknown"} for calibration to this same benchmark. Set
+  \code{county_error_assumption} to \code{"uncorrelated"},
+  \code{"correlated"} or \code{"unknown"} for the available design assessment.
+  Use \code{county_error_basis} for that assessment's source and
+  \code{radius_basis} for the source of the assumed overlap bound. Use one
+  string per field. Missing assessments default to \code{"unknown"}.}
 }
 \description{
 Audit the precision gain from a noisy benchmark and compute a robust interval
@@ -78,6 +86,13 @@ allowed covariances.
 The diagnostic \code{audit$zero_gain_feasible} refers to the full radius range
 from zero to one. At the supplied radius, zero variance reduction is possible
 when \code{audit$zero_gain_radius <= radius}.
+
+Supply the same \code{design} to \code{print()} and \code{audit_row()} to
+record the assumptions and open checks alongside the modeled choice. The
+calculation still assumes zero regional error covariance. Radius 1 covers
+the full correlation range between the regional sum and the benchmark.
+A radius below 1 calls for a design basis. Use the review status to identify
+assumptions to check before publication.
 
 The CSV reader accepts a UTF-8 byte order mark, CRLF line endings, and blank
 lines. Keep each record on one line. Write fractions with a decimal point,
@@ -126,9 +141,16 @@ The print method returns \code{x} invisibly.
 }
 The endpoints and widths are in the input units and are returned at full
 precision.
+
+With \code{design} supplied, the row also includes \code{county_calibrated},
+\code{county_error_model}, \code{county_error_assumption},
+\code{county_error_basis}, \code{radius_basis}, \code{review_status} and
+\code{review_checks}. The status records whether any assumption checks
+remain open from the supplied notes.
 }
-\seealso{\code{\link{fit_local}()} for a model with a prior or a full regional
-sampling covariance matrix.}
+\seealso{\code{\link{audit_month}()} for a grouped release,
+\code{\link{fit_local}()} for a model with a prior or a full regional sampling
+covariance matrix.}
 \examples{
 x <- cchs_example()
 regions <- data.frame(estimate = x$y, se = sqrt(diag(x$D)))

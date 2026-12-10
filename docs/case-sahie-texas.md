@@ -58,3 +58,27 @@ The narrower county interval assumes zero county-to-county error covariance.
 Census scales county counts to the simulated state count in each model draw.
 The CSV cannot recover that joint uncertainty. Use the published state margin
 for the statewide count. [SAHIE methodology, section 7.2](https://www2.census.gov/programs-surveys/sahie/technical-documentation/methodology/2008-2024-methods/sahie-tech-2010-to-2024.pdf#page=20)
+
+## Record the design checks
+
+Pass the design notes to `print()` and `audit_row()` to carry the review
+status with the model's choice.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+x <- read.csv("sahie-texas.csv", colClasses = c(area = "character"))
+state <- x$area == "48000"
+result <- audit_table(x[!state, ], x$estimate[state], moe_to_se(x$moe[state]), radius = 1)
+design <- list(county_calibrated = "yes",
+               county_error_assumption = "unknown",
+               county_error_basis = "The release gives marginal errors. See SAHIE methodology section 7.2.")
+print(result, design = design)
+'
+```
+
+The first line now reads as follows.
+
+```text
+At overlap radius 1, the model selects the direct total. Review needed. Use the published design variance for calibrated county estimates. Check the county error covariance.
+```

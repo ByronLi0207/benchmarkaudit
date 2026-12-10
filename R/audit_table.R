@@ -29,9 +29,13 @@ first_csv_nul_line <- function(path) {
   }
 }
 
-read_audit_csv <- function(path) {
+read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE) {
   if (!file.exists(path) || dir.exists(path) || file.access(path, 4) != 0L) {
-    stop("Cannot read regional CSV: ", path, call. = FALSE)
+    label <- if (is.null(required_columns)) "regional" else "monthly"
+    stop("Cannot read ", label, " CSV: ", path, call. = FALSE)
+  }
+  expected <- if (is.null(required_columns)) "estimate and either se or moe" else {
+    paste(required_columns, collapse = ", ")
   }
   csv_line <- function(number) paste0(path, ", line ", number)
   warned <- FALSE
@@ -57,7 +61,7 @@ read_audit_csv <- function(path) {
   if (length(lines)) lines[1L] <- sub("^\ufeff", "", lines[1L])
   line_numbers <- which(nzchar(trim_audit_field(lines)))
   if (!length(line_numbers)) {
-    audit_table_error(csv_line(1L), 1L, "add a CSV header with estimate and either se or moe")
+    audit_table_error(csv_line(1L), 1L, paste("add a CSV header with", expected))
   }
 
   # Consume fields in order and append a delimiter so a final empty field
@@ -79,8 +83,8 @@ read_audit_csv <- function(path) {
   if (!is.na(mismatch)) {
     if (length(header) == 1L) {
       audit_table_error(csv_line(line_numbers[1L]), 1L,
-                        paste("expected a CSV header with estimate and either se or moe;",
-                              "remove any report text above the header"))
+                        paste0("expected a CSV header with ", expected, "; ",
+                               "remove any report text above the header"))
     }
     location <- csv_line(line_numbers[mismatch])
     if (width[mismatch] < length(header)) {
@@ -92,11 +96,22 @@ read_audit_csv <- function(path) {
                       "unexpected field; quote values containing commas")
   }
   if (length(fields) == 1L) {
+    if (!is.null(required_columns)) {
+      audit_table_error(csv_line(line_numbers[1L]), 1L, "add at least one data row below the CSV header")
+    }
     audit_table_error(csv_line(line_numbers[1L]), "'estimate'", "expected at least one region")
   }
-  values <- trim_tokens(unlist(fields[-1L], use.names = FALSE))
-  values[values == "NA"] <- NA_character_
-  data <- as.data.frame(matrix(decode(values), ncol = length(header), byrow = TRUE))
+  tokens <- unlist(fields[-1L], use.names = FALSE)
+  if (raw_values) {
+    values <- sub(",$", "", tokens)
+    quoted <- grepl('^\\h*"', values, perl = TRUE)
+    values[quoted] <- decode(trim_audit_field(values[quoted]))
+  } else {
+    values <- trim_tokens(tokens)
+    values[values == "NA"] <- NA_character_
+    values <- decode(values)
+  }
+  data <- as.data.frame(matrix(values, ncol = length(header), byrow = TRUE))
   names(data) <- header
   list(data = data, header = csv_line(line_numbers[1L]), rows = csv_line(line_numbers[-1L]))
 }
@@ -282,7 +297,65 @@ audit_total_choice <- function(weight) {
   "weighted"
 }
 
-audit_row <- function(x, units = NA_character_) {
+audit_review_fields <- function(x, design) {
+  fields <- c("county_calibrated", "county_error_assumption", "county_error_basis", "radius_basis")
+  if (!is.list(design) || length(names(design)) != length(design) ||
+      anyDuplicated(names(design)) || !all(names(design) %in% fields)) {
+    stop("design must be a named list. Use county_calibrated, county_error_assumption, ",
+         "county_error_basis and radius_basis.", call. = FALSE)
+  }
+  field <- function(name, default = "", choices = NULL) {
+    value <- design[[name, exact = TRUE]]
+    if (is.null(value)) return(default)
+    if (!is.character(value) || length(value) != 1L) {
+      stop("design$", name, " must be one string.", call. = FALSE)
+    }
+    value <- trim_audit_field(value)
+    if (is.na(value) || !nzchar(value)) return(default)
+    if (!is.null(choices)) {
+      value <- tolower(value)
+      if (!value %in% choices) {
+        stop("design$", name, " must be ", paste(choices, collapse = ", "), ".", call. = FALSE)
+      }
+    }
+    value
+  }
+  calibrated <- field("county_calibrated", "unknown", c("yes", "no", "unknown"))
+  assumption <- field("county_error_assumption", "unknown", c("uncorrelated", "correlated", "unknown"))
+  county_basis <- field("county_error_basis")
+  radius_basis <- field("radius_basis", if (x$radius == 1) "Full correlation range." else "")
+
+  checks <- c(
+    if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) "Check that both totals use the same period and coverage.",
+    switch(calibrated,
+           yes = "Use the published design variance for calibrated county estimates.",
+           unknown = "Check whether county estimates were calibrated to the state total."),
+    switch(assumption,
+           correlated = "Use the survey design to account for county error covariance.",
+           unknown = "Check the county error covariance.",
+           uncorrelated = if (!nzchar(county_basis)) "Document support for zero county error covariance."),
+    if (!nzchar(radius_basis)) "Document a design basis for the overlap radius."
+  )
+  data.frame(county_calibrated = calibrated, county_error_model = "Zero county error covariance.",
+             county_error_assumption = assumption,
+             county_error_basis = county_basis, radius_basis = radius_basis,
+             review_status = if (length(checks)) "Review needed" else "No open assumption checks",
+             review_checks = paste(checks, collapse = " "))
+}
+
+print_audit_review <- function(review) {
+  cat(review$review_status, ".", sep = "")
+  if (nzchar(review$review_checks)) cat(" ", review$review_checks, sep = "")
+  cat("\nCounties calibrated to the state total? ", review$county_calibrated, "\n", sep = "")
+  cat("Model assumption. ", review$county_error_model, "\n", sep = "")
+  cat("County error assessment. ", review$county_error_assumption, "\n", sep = "")
+  cat("County error basis. ", if (nzchar(review$county_error_basis)) review$county_error_basis else "Not supplied.",
+      "\n", sep = "")
+  cat("Overlap radius basis. ", if (nzchar(review$radius_basis)) review$radius_basis else "Not supplied.",
+      "\n", sep = "")
+}
+
+audit_row <- function(x, units = NA_character_, design = NULL) {
   if (!inherits(x, "benchmarkaudit_table")) {
     stop("x must be the result of audit_table()", call. = FALSE)
   }
@@ -294,7 +367,7 @@ audit_row <- function(x, units = NA_character_) {
   comparison <- x$comparison
   choice <- audit_total_choice(x$interval$benchmark_weight)
   if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) choice <- "review"
-  data.frame(
+  row <- data.frame(
     choice = choice,
     radius = x$radius,
     level = x$interval$level,
@@ -313,9 +386,11 @@ audit_row <- function(x, units = NA_character_) {
     adopted_center = x$interval$center,
     benchmark_weight = x$interval$benchmark_weight
   )
+  if (is.null(design)) return(row)
+  cbind(row, audit_review_fields(x, design))
 }
 
-print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
+print.benchmarkaudit_table <- function(x, ..., details = FALSE, design = NULL) {
   choice <- switch(audit_total_choice(x$interval$benchmark_weight),
                    direct = "the direct total",
                    benchmark = "the benchmark alone",
@@ -323,7 +398,13 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
   percent <- function(fraction) {
     if (fraction == 0) "0%" else sprintf("%#.4g%%", 100 * fraction)
   }
-  if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) {
+  interval_label <- if (is.null(design)) "adopted interval" else "model interval"
+  if (!is.null(design)) {
+    review <- audit_review_fields(x, design)
+    cat("At overlap radius ", format(x$radius, trim = TRUE),
+        ", the model selects ", choice, ". ", sep = "")
+    print_audit_review(review)
+  } else if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) {
     cat("The totals are far apart. Check the period and coverage before choosing a total.\n")
   } else if (isTRUE(attr(x, "totals_match", exact = TRUE))) {
     cat("The regional sum equals the benchmark estimate. Check for prior benchmarking.\n")
@@ -333,10 +414,10 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
     cat("At overlap radius ", format(x$radius, trim = TRUE), ", use ", choice, ".\n", sep = "")
   }
   if (x$width_reduction > 0) {
-    cat("The adopted interval is ", percent(x$width_reduction),
+    cat("The ", interval_label, " is ", percent(x$width_reduction),
         " narrower than the direct interval.\n", sep = "")
   } else {
-    cat("The adopted interval has the same width as the direct interval.\n")
+    cat("The ", interval_label, " has the same width as the direct interval.\n", sep = "")
   }
   if (x$radius < 1) {
     cat("Check the survey design for evidence supporting this bound (see ?replicate_covariance).\n")
@@ -346,7 +427,9 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
 
   cat("\n", format(100 * x$interval$level, trim = TRUE),
       "% confidence intervals in input units\n", sep = "")
-  print(x$comparison, ...)
+  comparison <- x$comparison
+  if (!is.null(design)) row.names(comparison)[3L] <- "Selected by model"
+  print(comparison, ...)
   cat("\nWith known covariance, the lower bound on variance reduction is ",
       percent(x$audit$guaranteed_gain), " of the direct variance.\n", sep = "")
 

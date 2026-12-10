@@ -59,6 +59,7 @@ The variance reduction bound applies to updates that know the covariance.
 | Compare two overlap bounds | [Compare the intervals](docs/results.md#compare-two-overlap-bounds) |
 | Look up the CSV format or print details | [Prepare the input and print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) |
 | Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) |
+| Review a monthly health release | [Export a grouped review with design notes](docs/results.md#review-a-monthly-health-table) |
 | Compare county and state health insurance counts | [Texas uninsured count case](docs/case-sahie-texas.md) |
 | Use a regional model with a prior | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) |
 | Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) |

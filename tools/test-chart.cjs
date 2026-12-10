@@ -75,6 +75,19 @@ async function run() {
       return result.result.value;
     };
     await poll(() => evaluate(() => !!document.querySelector("#chart .point-label")));
+    const exampleLinks = await evaluate(() => {
+      const chart = document.getElementById("explorer");
+      const sources = document.getElementById("references");
+      return [...document.querySelectorAll("main a")].filter((link) =>
+        link.getClientRects().length > 0 &&
+        (chart.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        (link.compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ).map((link) => link.href);
+    });
+    const github = "https://github.com/ByronLi0207/benchmarkaudit/blob/main/";
+    for (const example of ["README.md#check-a-regional-total-from-a-csv", "docs/case-sahie-texas.md"]) {
+      assert.ok(exampleLinks.includes(github + example), "The chart must link to " + example + " before Sources.");
+    }
     for (const width of [1280, 390, 320]) {
       await command("Emulation.setDeviceMetricsOverride", {width, height: 1000, mobile: false, deviceScaleFactor: 1});
       for (const mode of ["coverage", "gain"]) {

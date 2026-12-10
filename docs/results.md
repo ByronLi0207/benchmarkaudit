@@ -93,6 +93,53 @@ print(c(overlap = overlap))
 
 [ACS design results](../validation/acs_design.csv)
 
+## Review a monthly health table
+
+From the source checkout, run this with the current package installed.
+The [county input](../examples/health-counties.csv) and
+[state input](../examples/health-states.csv) are synthetic examples, in people.
+
+```sh
+Rscript --vanilla examples/review-month.R examples/health-counties.csv examples/health-states.csv review.csv
+```
+
+The console begins with the total needing review, then gives the choice and
+design notes for each group. Here are the first lines and the output path.
+
+```text
+2 of 4 groups need review.
+2026-11 / 00 / Uninsured / People under 65. State estimate at radius 1. No open assumption checks.
+Counties calibrated to the state total? no
+Model assumption. Zero county error covariance.
+County error assessment. uncorrelated
+County error basis. Synthetic counties use independent sampling errors
+Overlap radius basis. Full correlation range.
+...
+Wrote review.csv
+```
+
+The first CSV row keeps state `00` and GEOID `00000`. Its modeled estimate
+is 3,950 people, with a 95% interval of 3,532.95 to 4,367.05 people.
+Use `review.md` as the output path for a Markdown table. When importing
+into Excel, set `STATEFP` and `GEOID` to Text to keep the leading zeros.
+
+Both input tables use `PERIOD`, `STATEFP`, `GEOID`, `INDICATOR`,
+`UNIVERSE`, `ESTIMATE_N` and `MOE90_N`. Use one row per county or state
+for each period, state, indicator and universe. Write periods as `YYYY-MM`
+or dates as `YYYY-MM-DD`, `YYYY/MM/DD` or US `MM/DD/YYYY`. Equivalent dates
+match and the output keeps the state's original keys. Quote numbers with
+thousands separators, such as `"1,250"`.
+
+In the state table, set `COUNTY_CALIBRATED` to `yes`, `no` or `unknown`
+for calibration to the same state estimate. Set `COUNTY_ERROR_ASSUMPTION`
+to `uncorrelated`, `correlated` or `unknown`. Record the source in
+`COUNTY_ERROR_BASIS` and give the `RADIUS` and its `RADIUS_BASIS`.
+Radius 1 covers the full correlation range. For a smaller radius, document
+what supports the bound. The report lists checks for missing support,
+calibrated counties, county error dependence and large gaps between totals.
+The design notes describe the available evidence. The model uses zero
+county error covariance and converts the 90% margins to standard errors.
+
 ## Use a regional model with a prior
 
 Use `fit_local()` if you have a regional model with a Gaussian prior and a full
@@ -101,12 +148,18 @@ stated prior and sampling errors, holding the prior parameters and error
 scales fixed. Coverage can vary at particular true totals. The numbers below
 are in thousands of people.
 
-```r
+From a [source checkout](#get-the-source), install into the local library and
+run the example.
+
+```sh
+make install
+R_LIBS=.build/library Rscript --vanilla - <<'RS'
 library(benchmarkaudit)
 x <- cchs_example()
 fit <- fit_local(x$y, x$prior_mean, x$prior_cov, x$D)
 interval <- robust_interval(fit, x$z, x$w, x$s, x$targets$total$vector, radius = 0.95)
-round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2)
+print(round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2))
+RS
 ```
 
 ```text

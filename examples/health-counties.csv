@@ -1,0 +1,10 @@
+PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N
+2026-11,00,00001,Uninsured,People under 65,"1,250",300
+2026-11,00,00003,Uninsured,People under 65,"2,750",400
+2026-11,00,00001,No usual source of care,People under 65,"1,800",300
+2026-11,00,00003,No usual source of care,People under 65,"2,200",400
+
+2026-11,03,03001,Uninsured,People under 65,"1,600",300
+2026-11,03,03003,Uninsured,People under 65,"2,200",400
+2026-11,03,03001,No usual source of care,People under 65,"1,300",250
+2026-11,03,03003,No usual source of care,People under 65,"2,500",510

@@ -1,0 +1,109 @@
+write_month_report <- function(report, output, csv) {
+  temporary <- tempfile(".month-", tmpdir = dirname(output))
+  on.exit(unlink(temporary))
+  if (csv) {
+    quote_csv <- function(values) paste0('"', gsub('"', '""', values, fixed = TRUE), '"')
+    columns <- lapply(report, function(values) {
+      if (is.numeric(values)) {
+        return(formatC(values, width = 1L, digits = 15L, format = "g", decimal.mark = "."))
+      }
+      quote_csv(values)
+    })
+    header <- paste0("\ufeff", paste(quote_csv(names(report)), collapse = ","))
+    records <- do.call(paste, c(unname(columns), sep = ","))
+    writeLines(enc2utf8(c(header, records)), temporary, useBytes = TRUE)
+  } else {
+    markdown_row <- function(values) paste0("| ", paste(values, collapse = " | "), " |")
+    columns <- lapply(report, function(values) {
+      if (is.numeric(values)) return(format(values, digits = 8L, trim = TRUE, decimal.mark = "."))
+      values <- gsub("&", "&amp;", values, fixed = TRUE)
+      values <- gsub("<", "&lt;", values, fixed = TRUE)
+      values <- gsub(">", "&gt;", values, fixed = TRUE)
+      values <- gsub("\\", "\\\\", values, fixed = TRUE)
+      gsub("|", "\\|", values, fixed = TRUE)
+    })
+    table <- c(markdown_row(names(report)), markdown_row(rep("---", ncol(report))),
+               vapply(seq_len(nrow(report)), function(i) {
+                 markdown_row(vapply(columns, `[`, character(1), i))
+               }, character(1)))
+    writeLines(enc2utf8(c("# Monthly health review", "", table)), temporary, useBytes = TRUE)
+  }
+  if (!file.rename(temporary, output)) {
+    stop("Cannot write ", output, ". Choose a writable output file.", call. = FALSE)
+  }
+}
+
+audit_month <- function(counties, states, output) {
+  if (!is.character(output) || length(output) != 1L || is.na(output) ||
+      !grepl("\\.(csv|md)$", output, ignore.case = TRUE)) {
+    stop("Give the output file a .csv or .md extension.", call. = FALSE)
+  }
+  output <- path.expand(output)
+  if (!dir.exists(dirname(output)) || dir.exists(output)) {
+    stop("Cannot write ", output, ". Choose a file in an existing folder.", call. = FALSE)
+  }
+  input <- read_month_inputs(counties, states)
+  if (file.exists(output) && normalizePath(output) %in% normalizePath(c(counties, states))) {
+    stop("Choose an output file that differs from the input files.", call. = FALSE)
+  }
+  county <- input$county
+  state <- input$state
+  groups <- split(seq_along(county$key), match(county$key, state$key))
+  keys <- c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE")
+  rows <- lapply(seq_len(nrow(state$data)), function(i) {
+    county_rows <- county$data[groups[[as.character(i)]], , drop = FALSE]
+    state_row <- state$data[i, , drop = FALSE]
+    state_se <- moe_to_se(state_row$MOE90_N)
+    comparison <- tryCatch(
+      audit_table(data.frame(estimate = county_rows$ESTIMATE_N, moe = county_rows$MOE90_N),
+                  state_row$ESTIMATE_N, state_se, radius = state_row$RADIUS),
+      error = function(error) {
+        audit_table_error(state$rows[i], "'ESTIMATE_N' or 'MOE90_N'", conditionMessage(error))
+      }
+    )
+    review <- audit_row(comparison, units = "people",
+                        design = list(county_calibrated = state_row$COUNTY_CALIBRATED,
+                                      county_error_assumption = state_row$COUNTY_ERROR_ASSUMPTION,
+                                      county_error_basis = state_row$COUNTY_ERROR_BASIS,
+                                      radius_basis = state_row$RADIUS_BASIS))
+    choice <- switch(audit_total_choice(review$benchmark_weight),
+                     direct = "County sum", benchmark = "State estimate", weighted = "Weighted total")
+    report <- cbind(state_row[keys], data.frame(
+      "Model choice" = choice,
+      "Review status" = review$review_status,
+      "Checks to complete" = review$review_checks,
+      "Model estimate" = review$adopted_center,
+      "Interval lower" = review$adopted_lower,
+      "Interval upper" = review$adopted_upper,
+      "Units" = review$units,
+      "Confidence level" = review$level,
+      "Input margin level" = 0.90,
+      "County sum" = sum(county_rows$ESTIMATE_N),
+      "County sum standard error" = sqrt(comparison$audit$local_variance),
+      "State estimate" = state_row$ESTIMATE_N,
+      "State standard error" = state_se,
+      "State estimate weight" = review$benchmark_weight,
+      "Counties calibrated to state" = review$county_calibrated,
+      "County error model" = review$county_error_model,
+      "County error assessment" = review$county_error_assumption,
+      "County error basis" = review$county_error_basis,
+      "Overlap radius" = review$radius,
+      "Overlap radius basis" = review$radius_basis,
+      check.names = FALSE
+    ))
+    list(report = report, review = review)
+  })
+  report <- do.call(rbind, lapply(rows, `[[`, "report"))
+  write_month_report(report, output, endsWith(tolower(output), ".csv"))
+
+  pending <- sum(report[["Review status"]] == "Review needed")
+  cat(pending, " of ", nrow(report), " groups need review.\n", sep = "")
+  for (row in rows) {
+    group <- row$report
+    cat(group$PERIOD, " / ", group$STATEFP, " / ", group$INDICATOR, " / ", group$UNIVERSE,
+        ". ", group[["Model choice"]], " at radius ", group[["Overlap radius"]], ". ", sep = "")
+    print_audit_review(row$review)
+  }
+  cat("Wrote ", output, "\n", sep = "")
+  invisible(report)
+}

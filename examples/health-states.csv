@@ -1,0 +1,5 @@
+PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N,COUNTY_CALIBRATED,COUNTY_ERROR_ASSUMPTION,COUNTY_ERROR_BASIS,RADIUS,RADIUS_BASIS
+2026-11,00,00000,Uninsured,People under 65,"3,950",350,no,uncorrelated,Synthetic counties use independent sampling errors,1,
+2026-11,00,00000,No usual source of care,People under 65,"4,100",500,no,uncorrelated,Synthetic counties use independent sampling errors,0.4,The synthetic design caps absolute error correlation at 0.4
+2026-11,03,03000,Uninsured,People under 65,"3,800",700,yes,unknown,Joint county variance was unavailable in this synthetic release,1,
+2026-11,03,03000,No usual source of care,People under 65,"3,850",580,unknown,unknown,,0.65,

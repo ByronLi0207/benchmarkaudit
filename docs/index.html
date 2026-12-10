@@ -50,19 +50,7 @@
       </figcaption>
     </figure>
 
-    <section aria-labelledby="install">
-      <h2 id="install">Run in R</h2>
-      <p>From a <a href="https://github.com/ByronLi0207/benchmarkaudit">source checkout</a>, run this example to compute a prior-predictive interval for the provincial total in thousands of people.</p>
-      <pre><code>make install
-Rscript --vanilla - &lt;&lt;'RS'
-library(benchmarkaudit, lib.loc = ".build/library")
-x &lt;- cchs_example()
-fit &lt;- fit_local(x$y, x$prior_mean, x$prior_cov, x$D)
-interval &lt;- robust_interval(fit, x$z, x$w, x$s,
-                            x$targets$total$vector, radius = 0.95)
-print(round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2))
-RS</code></pre>
-    </section>
+    <p>Try the <a href="https://github.com/ByronLi0207/benchmarkaudit/blob/main/README.md#check-a-regional-total-from-a-csv">regional CSV example</a> or the <a href="https://github.com/ByronLi0207/benchmarkaudit/blob/main/docs/case-sahie-texas.md">Texas uninsured count case</a>.</p>
 
     <section aria-labelledby="references">
       <h2 id="references">Sources</h2>
