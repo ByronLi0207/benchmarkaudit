@@ -49,6 +49,31 @@ For your own data:
 
 `radius` is between 0 and 1. It bounds the multiple correlation between the benchmark's sampling error and the regional sampling errors, so its square is the largest share of the benchmark's sampling variance that the regional errors could explain. Each function has a help page.
 
+## Audit a regional table
+
+`audit_table()` accepts a data frame or a UTF-8 CSV with `estimate` and `se` columns.
+It sums the direct estimates, assumes uncorrelated regional sampling errors, and
+uses one benchmark for the same total.
+
+Save [regional-estimates.csv](examples/regional-estimates.csv) in your working directory.
+The bundled survey counts and standard errors are in people. Run this with the package installed.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+x <- audit_table(commandArgs(TRUE)[1], 2719800, 29566.87, radius = 0.6)
+cat(sprintf("Independent gain: %.2f%%\nGuaranteed gain: %.2f%%\n95%% interval: %.0f to %.0f people\n",
+            100 * x$audit$independent_gain, 100 * x$audit$guaranteed_gain,
+            floor(x$interval$lower), ceiling(x$interval$upper)))
+' regional-estimates.csv
+```
+
+```text
+Independent gain: 49.98%
+Guaranteed gain: 19.96%
+95% interval: 2667879 to 2771521 people
+```
+
 ## Limits
 
 - The model is Gaussian and linear, with known covariance matrices.

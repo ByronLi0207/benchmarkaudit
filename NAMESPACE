@@ -1,6 +1,7 @@
 export(fit_local)
 export(update_benchmark)
 export(benchmark_audit)
+export(audit_table)
 export(robust_interval)
 export(full_affine_interval)
 importFrom(stats,optimize,qnorm,uniroot)

@@ -2,6 +2,7 @@
 ^analysis$
 ^data-raw$
 ^docs$
+^examples$
 ^paper$
 ^validation$
 ^tools$
