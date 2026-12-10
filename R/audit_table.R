@@ -71,11 +71,9 @@ read_audit_csv <- function(path) {
                       length(fields[[malformed]]) + 1L,
                       "invalid CSV quoting; each record must fit on one line")
   }
-  decode <- function(record) {
-    values <- trim_audit_field(sub(",$", "", record))
-    gsub('""', '"', sub('^"(.*)"$', '\\1', values), fixed = TRUE)
-  }
-  header <- decode(fields[[1L]])
+  trim_tokens <- function(record) trim_audit_field(sub(",$", "", record))
+  decode <- function(values) gsub('""', '"', sub('^"(.*)"$', '\\1', values), fixed = TRUE)
+  header <- decode(trim_tokens(fields[[1L]]))
   width <- lengths(fields)
   mismatch <- which(width != length(header))[1L]
   if (!is.na(mismatch)) {
@@ -91,8 +89,9 @@ read_audit_csv <- function(path) {
   if (length(fields) == 1L) {
     audit_table_error(csv_line(line_numbers[1L]), "'estimate'", "expected at least one region")
   }
-  values <- decode(unlist(fields[-1L], use.names = FALSE))
-  data <- as.data.frame(matrix(values, ncol = length(header), byrow = TRUE))
+  values <- trim_tokens(unlist(fields[-1L], use.names = FALSE))
+  values[values == "NA"] <- NA_character_
+  data <- as.data.frame(matrix(decode(values), ncol = length(header), byrow = TRUE))
   names(data) <- header
   list(data = data, header = csv_line(line_numbers[1L]), rows = csv_line(line_numbers[-1L]))
 }
@@ -103,9 +102,10 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
   if (text) values <- trim_audit_field(values)
   original <- values
   if (text) {
-    pattern <- paste0("^[+-]?(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)",
+    pattern <- paste0("^[+-]?(?:(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)",
                       "(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
-    values[!grepl(pattern, values, perl = TRUE)] <- NA_character_
+    well_formed <- grepl(pattern, values, perl = TRUE)
+    values[!well_formed] <- NA_character_
     values <- suppressWarnings(as.numeric(gsub(",", "", values, fixed = TRUE)))
   }
   if (!is.numeric(values) || is.complex(values) || !is.null(dim(values))) {
@@ -116,7 +116,17 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
   if (any(invalid)) {
     row <- which(invalid)[1L]
     detail <- if (nonnegative) "enter a finite, nonnegative number" else "enter a finite number"
-    if (is.atomic(original) && is.null(dim(original)) &&
+    if (text && !well_formed[row] && grepl(",", original[row], fixed = TRUE)) {
+      value <- original[row]
+      example <- if (grepl("^[+-]?[0-9]+,[0-9]+(?:[eE][+-]?[0-9]+)?$", value, perl = TRUE)) {
+        sub(",", ".", value, fixed = TRUE)
+      } else {
+        "0.125"
+      }
+      detail <- paste0("invalid comma grouping in ", encodeString(value, quote = "'"),
+                       ". Use groups of three, as in 1,250, with no leading zero in the first group.",
+                       " For fractions, use a decimal point, for example ", example, ".")
+    } else if (is.atomic(original) && is.null(dim(original)) &&
         (is.na(original[row]) || (text && toupper(original[row]) %in% c("", "NA", "N/A")))) {
       detail <- paste0("value is missing; ", detail)
     }
@@ -177,9 +187,17 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
       audit_table_error(input$rows[1L], "'area'", "expected one identifier per region")
     }
     areas <- trim_audit_field(as.character(labels))
-    invalid <- which(is.na(labels) | !nzchar(areas) | duplicated(areas))[1L]
+    area_keys <- stringi::stri_trans_nfc(areas)
+    missing <- is.na(labels) | is.na(areas) | !nzchar(areas)
+    invalid <- which(missing | duplicated(area_keys))[1L]
     if (!is.na(invalid)) {
-      audit_table_error(input$rows[invalid], "'area'", "region identifiers must be nonempty and unique")
+      detail <- "region identifier is missing; enter a nonempty, unique identifier"
+      if (!missing[invalid]) {
+        first <- match(area_keys[invalid], area_keys)
+        detail <- paste0("duplicate region identifier ", sQuote(areas[invalid], q = FALSE),
+                         "; use one row per region (first seen at ", input$rows[first], ")")
+      }
+      audit_table_error(input$rows[invalid], "'area'", detail)
     }
   }
 
@@ -195,7 +213,14 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
                         "converted standard error is out of numeric range; rescale the input values")
     }
   }
-  total <- sum(estimates)
+  if (any(estimates < 0) && any(estimates > 0)) {
+    # Combine large signed estimates before small terms, in a fixed order.
+    # Use the same compensated arithmetic as the interval center.
+    ordered <- estimates[order(abs(estimates), estimates, decreasing = TRUE, method = "radix")]
+    total <- compensated_dot(ordered, rep(1, length(ordered)))
+  } else {
+    total <- sum(estimates)
+  }
   se <- norm2(errors)
   variance <- se^2
   if (!is.finite(total)) stop("The sum of regional estimates must be finite", call. = FALSE)
@@ -261,8 +286,10 @@ audit_row <- function(x, units = NA_character_) {
   }
 
   comparison <- x$comparison
+  choice <- audit_total_choice(x$interval$benchmark_weight)
+  if (isTRUE(attr(x, "totals_disagree", exact = TRUE))) choice <- "review"
   data.frame(
-    choice = audit_total_choice(x$interval$benchmark_weight),
+    choice = choice,
     radius = x$radius,
     level = x$interval$level,
     units = units,
@@ -276,7 +303,9 @@ audit_row <- function(x, units = NA_character_) {
     adopted_upper = comparison$upper[3L],
     adopted_width = comparison$width[3L],
     width_reduction = x$width_reduction,
-    variance_reduction_lower_bound = x$audit$guaranteed_gain
+    variance_reduction_lower_bound = x$audit$guaranteed_gain,
+    adopted_center = x$interval$center,
+    benchmark_weight = x$interval$benchmark_weight
   )
 }
 

@@ -19,8 +19,9 @@ audit_row(x, units = NA_character_)
   \code{estimate} and either \code{se} (standard error) or \code{moe} (margin
   of error). If both are present, \code{se} is used. The uncertainty values
   must be finite and nonnegative, with at least one positive value.
-  Optional \code{area} identifiers must be nonempty and unique. Column names
-  are matched without case or surrounding spaces. Other columns are ignored.}
+  Optional \code{area} identifiers must be nonempty and unique after trimming
+  spaces and applying Unicode NFC. Column names are matched without case or
+  surrounding spaces. Other columns are ignored.}
   \item{benchmark}{An estimate of the sum of the same regions, in the same units.}
   \item{benchmark_se}{Positive standard error of the benchmark. If given a
   benchmark margin of error, convert it with \code{moe_to_se()}.}
@@ -76,8 +77,10 @@ from zero to one. At the supplied radius, zero variance reduction is possible
 when \code{audit$zero_gain_radius <= radius}.
 
 The CSV reader accepts a UTF-8 byte order mark, CRLF line endings, and blank
-lines. Keep each record on one line. Use a decimal point and quote fields
-containing comma thousands separators, for example \code{"1,250.50"}.
+lines. Keep each record on one line. Write fractions with a decimal point,
+for example \code{0.420}. Quote numbers that use comma thousands separators,
+for example \code{"1,250.50"}. Unquoted \code{NA} is missing. Quote
+\code{"NA"} for a literal area identifier.
 }
 \value{
 \code{moe_to_se()} returns a numeric vector of standard errors in the input
@@ -100,7 +103,9 @@ The print method returns \code{x} invisibly.
 \code{write.csv(..., row.names = FALSE)}. It has these columns.
 \describe{
   \item{\code{choice}}{The adopted total, recorded as \code{"direct"},
-  \code{"benchmark"}, or \code{"weighted"}.}
+  \code{"benchmark"}, or \code{"weighted"}. If the printout warns that the
+  totals are far apart, \code{"review"} asks you to check the period and
+  coverage before choosing a total.}
   \item{\code{radius}, \code{level}, \code{units}}{The overlap radius,
   interval confidence level, and input units label.}
   \item{\code{direct_lower}, \code{direct_upper}, \code{direct_width}}{The
@@ -112,6 +117,9 @@ The print method returns \code{x} invisibly.
   \item{\code{width_reduction}}{The fraction of direct interval width saved.}
   \item{\code{variance_reduction_lower_bound}}{The lower bound on the fraction
   of direct variance saved by updates with known covariance.}
+  \item{\code{adopted_center}, \code{benchmark_weight}}{The modeled
+  point estimate and its weight on the benchmark. When \code{choice} is
+  \code{"review"}, use these and the interval endpoints for comparison.}
 }
 The endpoints and widths are in the input units and are returned at full
 precision.

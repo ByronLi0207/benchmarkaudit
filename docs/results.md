@@ -4,53 +4,21 @@
 
 ## Compare two overlap bounds
 
-The example uses British Columbia survey counts and approximate standard errors
-in people. The 95% intervals cover a fixed true total under the Gaussian
-sampling model. The calculation assumes zero sampling covariance between
-regions. No prior is used.
-
-The overlap bound `radius = 0.6` is a sensitivity scenario. It allows the
-regional errors to explain up to 36% of the benchmark's sampling variance.
-Marginal standard errors alone allow the full range up to `radius = 1`.
-Run both settings to see how much the conclusion depends on the bound.
+Use curl 7.83 or later to download the British Columbia example. If the
+filename is taken, curl saves a numbered copy. The command passes the saved
+path to R and compares two [overlap bounds](#choosing-an-overlap-bound).
 
 ```sh
-curl -fL -o regional-estimates.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv
+example_csv=$(curl -fsSL --no-clobber -o benchmarkaudit-regional-example.csv -w '%{filename_effective}' https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv) &&
 Rscript --vanilla -e '
 library(benchmarkaudit)
 path <- commandArgs(TRUE)[1]
 print(audit_table(path, 2719800, 29566.87, radius = 0.6))
 print(audit_table(path, 2719800, 29566.87, radius = 1))
-' regional-estimates.csv
+' "$example_csv"
 ```
 
-```text
-At overlap radius 0.6, use a weighted total.
-The adopted interval is 10.54% narrower than the direct interval.
-Check the survey design for evidence supporting this bound (see ?replicate_covariance).
-
-95% confidence intervals in input units
-                  lower   upper    width
-Direct total    2661676 2777524 115848.9
-Benchmark alone 2661850 2777750 115900.0
-Adopted         2667879 2771521 103641.2
-
-With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
-At overlap radius 1, use the direct total.
-The adopted interval has the same width as the direct interval.
-See ?replicate_covariance to assess overlap from matched survey replicates.
-
-95% confidence intervals in input units
-                  lower   upper    width
-Direct total    2661676 2777524 115848.9
-Benchmark alone 2661850 2777750 115900.0
-Adopted         2661676 2777524 115848.9
-
-With known covariance, the lower bound on variance reduction is 0% of the direct variance.
-```
-
-The width change compares the adopted interval with the direct sum. The
-variance reduction bound applies to updates that know the covariance.
+See the [width comparison](#how-much-narrower-is-the-interval) for the results.
 
 ## Prepare a CSV and print diagnostics
 
@@ -63,12 +31,14 @@ standard error. [ACS technical documentation](https://www2.census.gov/programs-s
 Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
 use `print(result, details = TRUE)`.
 
-Run this in the directory where you [downloaded the example CSV](#compare-two-overlap-bounds).
+Run this in the same shell after [downloading the example CSV](#compare-two-overlap-bounds).
 
-```r
+```sh
+Rscript --vanilla -e '
 library(benchmarkaudit)
-result <- audit_table("regional-estimates.csv", 2719800, 29566.87, radius = 0.6)
+result <- audit_table(commandArgs(TRUE)[1], 2719800, 29566.87, radius = 0.6)
 print(result, details = TRUE)
+' "$example_csv"
 ```
 
 ## Audit published ACS margins
@@ -78,23 +48,25 @@ the county sum in the release and in all 80 matched replicates. Both have a
 design standard error of 2,561.45 people and a 95% interval 10,040.71 people
 wide. The state count adds zero precision under the matched design.
 
-The CSV below demonstrates `audit_row()` with published 90% margins. Its
+The CSV export below demonstrates `audit_row()` with published 90% margins. Its
 3.71% width reduction comes from assuming zero covariance between counties.
-Run this export from the [source checkout](#run-the-package-tests).
+The example uses data bundled with the installed package.
 
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
 acs <- read.csv(system.file("extdata", "acs_b17001.csv", package = "benchmarkaudit"))
-state <- subset(acs, level == "state" & measure == "below_poverty")
-x <- audit_table("examples/acs-delaware-counties.csv", state$estimate, moe_to_se(state$moe), radius = 1)
+poverty <- subset(acs, measure == "below_poverty")
+state <- subset(poverty, level == "state")
+counties <- subset(poverty, level == "county", select = c(area, estimate, moe))
+x <- audit_table(counties, state$estimate, moe_to_se(state$moe), radius = 1)
 write.csv(audit_row(x, units = "people"), stdout(), row.names = FALSE)
 '
 ```
 
 ```text
-"choice","radius","level","units","direct_lower","direct_upper","direct_width","benchmark_lower","benchmark_upper","benchmark_width","adopted_lower","adopted_upper","adopted_width","width_reduction","variance_reduction_lower_bound"
-"benchmark",1,0.95,"people",98604.1706612939,109033.829338706,10429.6586774122,98797.7092933252,108840.290706675,10042.5814133496,98797.7092933252,108840.290706675,10042.5814133496,0.0371131286300749,0.0728488729434373
+"choice","radius","level","units","direct_lower","direct_upper","direct_width","benchmark_lower","benchmark_upper","benchmark_width","adopted_lower","adopted_upper","adopted_width","width_reduction","variance_reduction_lower_bound","adopted_center","benchmark_weight"
+"benchmark",1,0.95,"people",98604.1706612939,109033.829338706,10429.6586774122,98797.7092933252,108840.290706675,10042.5814133496,98797.7092933252,108840.290706675,10042.5814133496,0.0371131286300749,0.0728488729434373,103819,1
 ```
 
 Recompute the matched-design result with the replicate estimates bundled in
@@ -203,22 +175,29 @@ The package handles one noisy linear benchmark and treats the supplied error
 scales as known. Rates with varying denominator shares may require a model for
 the weights. [Derivations and study details](../paper/method.md) · [Validation files](../validation/README.md)
 
-## Explore the precomputed scenarios
+## Get the source
 
-Open [`docs/index.html`](index.html) in a browser from a source checkout to explore the precomputed scenarios.
-
-## Run the package tests
-
-Use Git to get the source. Run the tests with `make`, `uv` and R 4.5.2.
-The test target uses the Python version in `runtime.lock`.
+Use Git to make a local checkout.
 
 ```sh
 git clone https://github.com/ByronLi0207/benchmarkaudit.git
 cd benchmarkaudit
-make test check
 ```
 
-Run `make check` for the standard R package checks.
+## Explore the precomputed scenarios
+
+Open `docs/index.html` in a browser from the [local checkout](#get-the-source).
+
+## Run the package tests
+
+From the [local checkout](#get-the-source), run the tests and R package checks
+with `make`, `uv` and R 4.5.2. The tests use the Python version in `runtime.lock`.
+Install `stringi` first if it is missing.
+
+```sh
+Rscript --vanilla -e 'if (!requireNamespace("stringi", quietly = TRUE)) install.packages("stringi", repos = "https://cloud.r-project.org")'
+make test check
+```
 
 ### Check the chart
 

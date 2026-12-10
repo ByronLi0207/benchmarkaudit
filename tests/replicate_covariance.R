@@ -37,3 +37,14 @@ message <- tryCatch(replicate_covariance(matrix(0), .25, .1), error = conditionM
 stopifnot(is.character(message), grepl("row 1", message, fixed = TRUE),
           grepl("shrinkage = 0", message, fixed = TRUE))
 cat("PASS replicate input errors identify the missing cell and zero-variance row\n")
+
+matched_deviations <- rbind(area = c(r1 = 10, r2 = -10, r3 = 10, r4 = -10),
+                            benchmark = c(r1 = 10, r2 = 10, r3 = -10, r4 = -10))
+stopifnot(identical(replicate_covariance(matched_deviations, .25),
+                    .25 * tcrossprod(matched_deviations)))
+message <- tryCatch(replicate_covariance(matched_deviations[, c(1, 2, 1, 4)], .25),
+                    error = conditionMessage)
+stopifnot(is.character(message), grepl("Replicate ID 'r1'", message, fixed = TRUE),
+          grepl("columns 1 and 3", message, fixed = TRUE),
+          grepl("Supply each matched replicate column once", message, fixed = TRUE))
+cat("PASS duplicate replicate IDs identify the repeated columns\n")

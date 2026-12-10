@@ -26,7 +26,6 @@ Use the [guide](../docs/results.md#run-the-package-tests) to run tests, check th
 | [review_comparisons.csv](review_comparisons.csv) and [review_affine_certificates.csv](review_affine_certificates.csv) | Benchmark-only, restricted and full-affine intervals on matched draws. Certificates compare the fitted worst variance with the error variance of the optimal predictor at a feasible covariance. |
 | [review_covariance_stress.csv](review_covariance_stress.csv) and [review_checks.txt](review_checks.txt) | Fixed generating covariance and alternative fits. The checks reproduce the reviewer scenarios with analytic coverage and simulation, and document affine optimizer agreement. |
 | [checks.txt](checks.txt) | Direct block Gaussian calculations, analytic coverage and simulations, and checks of the covariance witnesses. |
-| [sensitivity.png](sensitivity.png) | Interval width savings across prior scales and common area-error correlations. |
 
 At each simulated scenario the same latent draws and sampling-innovation draws are reused across methods. They are also reused between scenarios to make comparisons less noisy. The simulation results at separate radii are therefore dependent. Near the coverage endpoints, a zero binomial plug-in MCSE can arise from all simulated observations covering or all missing. Analytic coverage remains available for reference.
 

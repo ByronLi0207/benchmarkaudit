@@ -5,7 +5,7 @@ regional estimates more precise when both may use some of the same sample.
 
 ## Install
 
-Use R 4.1 or later. The installed package needs no additional R packages.
+Use R 4.1 or later. The installer also installs `stringi` if needed.
 
 ```r
 install.packages("remotes", repos = "https://cloud.r-project.org")
@@ -55,13 +55,13 @@ The variance reduction bound applies to updates that know the covariance.
 
 | Task | Command or guide |
 | --- | --- |
-| Download the example CSV | `curl -fL -o regional-estimates.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv` |
+| Download the example CSV | `curl -fL -o regional-example.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv` |
 | Compare two overlap bounds | [Compare the intervals](docs/results.md#compare-two-overlap-bounds) |
 | Look up the CSV format or print details | [Prepare the input and print diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) |
 | Export a row from published ACS margins | [Export the ACS example](docs/results.md#audit-published-acs-margins) |
 | Use a regional model with a prior | [Fit the model](docs/results.md#use-a-regional-model-with-a-prior) |
 | Estimate overlap from matched survey replicates | [Compute overlap from the covariance](docs/results.md#check-overlap-with-survey-replicates) |
-| Explore the precomputed scenarios | [Open the chart](docs/results.md#explore-the-precomputed-scenarios) |
+| Explore the precomputed scenarios | [Open the chart from a local checkout](docs/results.md#explore-the-precomputed-scenarios) |
 
 ## Input format
 

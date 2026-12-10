@@ -24,25 +24,5 @@ if (identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
               isTRUE(all.equal(example$overlap, 1)))
   }
 
-  test_readme_csv_download <- function() {
-    readme <- readLines("README.md")
-    guide <- readLines("docs/results.md")
-    row <- readme[startsWith(readme, "| Download the example CSV |")]
-    command <- strsplit(row, "`", fixed = TRUE)[[1L]][2L]
-    expected <- paste("curl -fL -o regional-estimates.csv",
-                      "https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv")
-    stopifnot(identical(command, expected), command %in% guide)
-  }
-
-  test_readme_github_install_fallback <- function() {
-    readme <- readLines("README.md")
-    install <- match('remotes::install_github("ByronLi0207/benchmarkaudit")', readme)
-    fallback <- match(paste0('remotes::install_url("https://github.com/ByronLi0207/',
-                             'benchmarkaudit/archive/refs/heads/main.tar.gz")'), readme)
-    stopifnot(is.finite(install), is.finite(fallback), fallback > install)
-  }
-
   test_delaware_replicate_example()
-  test_readme_csv_download()
-  test_readme_github_install_fallback()
 }

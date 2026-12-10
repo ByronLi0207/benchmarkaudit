@@ -4,7 +4,8 @@
 \usage{replicate_covariance(deviations, scale, shrinkage = 0)}
 \arguments{
   \item{deviations}{Numeric matrix with one row per estimate and one column
-    per matched replicate. Subtract each full-sample estimate from its row
+    per matched replicate. Column names, if supplied, must be unique.
+    Subtract each full-sample estimate from its row
     of replicate estimates first. To regularize a joint design, append the
     benchmark's replicate deviations as the last row.}
   \item{scale}{Positive variance factor for the survey's replication design.}

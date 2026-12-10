@@ -4,6 +4,15 @@ replicate_covariance <- function(deviations, scale, shrinkage = 0) {
     stop("deviations must be a nonempty numeric matrix with one row per estimate and one column per replicate.",
          call. = FALSE)
   }
+  replicate_ids <- colnames(deviations)
+  repeated_column <- anyDuplicated(replicate_ids)
+  if (repeated_column > 0L) {
+    id <- replicate_ids[repeated_column]
+    first_column <- match(id, replicate_ids)
+    stop("Replicate ID ", encodeString(id, quote = "'"),
+         " is repeated in deviations at columns ", first_column, " and ", repeated_column,
+         ". Supply each matched replicate column once.", call. = FALSE)
+  }
   if (any(!is.finite(deviations))) {
     cell <- which(!is.finite(deviations), arr.ind = TRUE)[1, ]
     stop("deviations at row ", cell[1], ", column ", cell[2],

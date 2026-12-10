@@ -84,8 +84,13 @@ check_discrepant_totals <- function() {
     stop("Expected a coverage check before relying on far-apart totals. Got: ", output[1])
   }
   stopifnot(!any(grepl("use a weighted total", output, fixed = TRUE)),
-            any(grepl("95% confidence intervals", output, fixed = TRUE)),
-            audit_row(mismatched)$choice == "weighted")
+            any(grepl("95% confidence intervals", output, fixed = TRUE)))
+
+  csv <- capture.output(utils::write.csv(audit_row(mismatched, "people"), row.names = FALSE))
+  exported <- utils::read.csv(text = csv)
+  stopifnot(exported$choice == "review", exported$units == "people")
+  check(exported$adopted_center, mismatched$interval$center, tolerance = 1e-12)
+  check(exported$benchmark_weight, mismatched$interval$benchmark_weight, tolerance = 1e-12)
 
   # A gap of 5000 exceeds three difference SEs at radius zero but not at 0.6.
   bounded <- capture.output(print(audit_table(path, 142400, 1000, radius = 0.6)))
@@ -94,7 +99,7 @@ check_discrepant_totals <- function() {
             grepl("Check the period and coverage", independent[1], fixed = TRUE))
 }
 check_discrepant_totals()
-cat("PASS far-apart totals call for a coverage check before an adoption recommendation\n")
+cat("PASS far-apart totals require review in both print and CSV export\n")
 
 for (case in list(c(40, 1, 0.36), c(80, 0, 0), c(50, 0, 0))) {
   boundary <- audit_table(regions, total, case[1], radius = 1)
@@ -185,6 +190,67 @@ table_error(audit_table(data.frame(estimate = 1200, SE = 30, se = 40), total, 40
             "header", "column 'se'")
 cat("PASS table input handles spreadsheet CSVs and reports bad fields\n")
 
+check_canonical_area_ids <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  areas <- c("Qu\u00e9bec", "Que\u0301bec")
+  writeLines(c("area,estimate,se", paste(areas, "12,5", sep = ",")), path)
+  table_error(audit_table(path, 12, 7, .6), path, "line 3", "column 'area'",
+              "duplicate region identifier", areas[2L], "use one row per region", "line 2")
+  table_error(audit_table(data.frame(area = areas, estimate = 12, se = 5), 12, 7, .6),
+              "row 2", "column 'area'", "duplicate region identifier", "row 1")
+}
+check_canonical_area_ids()
+cat("PASS canonically equivalent area identifiers are duplicates\n")
+
+check_csv_number_grouping <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  grouped <- c("1,250" = 1250, "12,480" = 12480, "1,250.5" = 1250.5,
+               "+123,450" = 123450, "-1,005,007.5" = -1005007.5)
+  for (field in names(grouped)) {
+    estimate <- grouped[[field]]
+    writeLines(c("estimate,se", sprintf('"%s","1,250.5"', field)), path)
+    actual <- withCallingHandlers(
+      audit_table(path, estimate, 100, .4),
+      warning = function(warning) stop(conditionMessage(warning), call. = FALSE)
+    )
+    expected <- audit_table(data.frame(estimate = estimate, se = 1250.5), estimate, 100, .4)
+    stopifnot(identical(actual, expected))
+  }
+
+  for (field in c("012,345", "0,125", "1,25", "12,34,567", "1,2500")) {
+    writeLines(c("estimate,se", sprintf('"%s",0.44', field)), path)
+    table_error(audit_table(path, 0, .7, .4), path, "line 2", "column 'estimate'",
+                field, "1,250", "use a decimal point")
+  }
+  writeLines(c("area,estimate,se", 'North,52.4,"0,420"', 'South,47.6,"0,440"'), path)
+  table_error(audit_table(path, 100.2, .7, .4), path, "line 2", "column 'se'",
+              "0,420", "use a decimal point", "0.420")
+  writeLines(c("area,estimate,se", "North,52.4,0.420", "South,47.6,0.440"), path)
+  stopifnot(abs(audit_table(path, 100.2, .7, .4)$audit$local_variance -
+                  (0.420^2 + 0.440^2)) < 1e-12)
+  table_error(audit_table(data.frame(estimate = "-0,420", se = .44), 0, .7, .4),
+              "row 1", "column 'estimate'", "-0,420", "use a decimal point", "-0.420")
+}
+check_csv_number_grouping()
+cat("PASS CSV numbers accept thousands separators and report malformed grouping\n")
+
+check_missing_csv_area <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  areas <- data.frame(area = c("Nord", NA), estimate = c(12, 12), se = c(5, 5))
+  utils::write.csv(areas, path, row.names = FALSE)
+  table_error(audit_table(path, 12, 7, .6), path, "line 3", "column 'area'",
+              "identifier is missing", "enter a nonempty, unique identifier")
+  table_error(audit_table(areas, 12, 7, .6), "row 2", "column 'area'", "identifier is missing")
+  areas$area[2L] <- "NA"
+  utils::write.csv(areas, path, row.names = FALSE)
+  stopifnot(identical(audit_table(path, 12, 7, .6), audit_table(areas, 12, 7, .6)))
+}
+check_missing_csv_area()
+cat("PASS an unquoted CSV NA is missing and a quoted NA is an area label\n")
+
 # Invert the central probability by integrating the normal density, without
 # using the package's quantile formula. The test uses published Delaware MOEs.
 cutoff_by_area <- function(level) {
@@ -222,7 +288,7 @@ check_moe_csv <- function() {
               "line 4", "column 'moe'", "value is missing", "enter a finite, nonnegative number")
   write_csv('area,estimate,moe\nKent,19447,"1,74"\n')
   table_error(audit_table(path, 103819, benchmark_se, 1), path,
-              "line 2", "column 'moe'", "enter a finite, nonnegative number")
+              "line 2", "column 'moe'", "1,74", "use a decimal point")
   write_csv("area,estimate,moe,MOE\nKent,19447,1744,1744\n")
   table_error(audit_table(path, 103819, benchmark_se, 1), path,
               "line 1", "column 'moe'", "duplicate column")
@@ -251,7 +317,9 @@ expected <- data.frame(
   adopted_lower = 2062.5 - adopted_margin, adopted_upper = 2062.5 + adopted_margin,
   adopted_width = 2 * adopted_margin,
   width_reduction = 1 - sqrt(2000 / 2500),
-  variance_reduction_lower_bound = 1 - 2000 / 2500
+  variance_reduction_lower_bound = 1 - 2000 / 2500,
+  adopted_center = 2062.5,
+  benchmark_weight = 0.5
 )
 stopifnot(identical(class(exported), "data.frame"), nrow(exported) == 1L)
 check(exported, expected, tolerance = 1e-12)

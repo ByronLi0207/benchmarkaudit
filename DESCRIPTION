@@ -12,4 +12,4 @@ License: MIT + file LICENCE
 BugReports: https://github.com/ByronLi0207/benchmarkaudit/issues
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
-Imports: stats, utils
+Imports: stats, stringi, utils
