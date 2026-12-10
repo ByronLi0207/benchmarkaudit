@@ -133,9 +133,5 @@ audit_month <- function(counties, states, output, sources = NULL) {
   pending <- report[["Review status"]] == "Review needed"
   cat(sum(pending), " of ", nrow(report), " groups need review.\n", sep = "")
   cat("Wrote ", output, "\n", sep = "")
-  if (any(pending)) {
-    group_keys <- do.call(paste, c(unname(report[pending, keys]), sep = " / "))
-    writeLines(paste("Review", group_keys))
-  }
   invisible(report)
 }

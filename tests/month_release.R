@@ -35,8 +35,9 @@ check_month_release <- function() {
   }
   write_sources()
   read_release <- function(path) {
-    utils::read.csv(path, colClasses = "character", check.names = FALSE,
-                    fileEncoding = "UTF-8-BOM", encoding = "UTF-8")
+    lines <- readLines(path, encoding = "UTF-8")
+    lines[1L] <- sub("^\ufeff", "", lines[1L])
+    utils::read.csv(text = lines, colClasses = "character", check.names = FALSE, encoding = "UTF-8")
   }
   read_bytes <- function(path) readBin(path, "raw", n = file.size(path))
   review_path <- file.path(folder, "review.csv")
@@ -82,11 +83,13 @@ check_month_release <- function() {
   invisible(capture.output(audit_month(counties, states, markdown, sources = sources)))
   rendered <- readLines(markdown, encoding = "UTF-8")
   table <- rendered[startsWith(rendered, "|")]
+  table_header <- paste0("| Release period | State FIPS | Measure | Population | ",
+                         "Release status | Source | People | Uncertainty |")
   stopifnot(length(table) == 6L,
+            table[1L] == table_header,
             any(grepl("90% margin of error", rendered, fixed = TRUE)),
             any(grepl("95% interval", rendered, fixed = TRUE)),
             any(grepl("counties.csv, states.csv, sources.csv", rendered, fixed = TRUE)),
-            !grepl("Overlap radius", table[1L], fixed = TRUE),
             any(grepl("Overlap radius for model results: 0.6.", rendered, fixed = TRUE)),
             all(grepl("Needs review |  |  |  |", tail(table, 2L), fixed = TRUE)),
             any(grepl(" | 2,010 | 95% interval", table, fixed = TRUE)),
@@ -131,6 +134,16 @@ check_month_release <- function() {
   pending <- read_release(csv)
   stopifnot(console[1L] == "0 of 4 groups ready to publish. 4 need review.",
             identical(names(pending), names(report)[1:6]), all(pending[["Release status"]] == "Needs review"))
+
+  write_sources(decisions[3L])
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources)))
+  rendered <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(any(endsWith(rendered, " | Margin +/- 100.5 |")))
+
+  write_sources(decisions[1L])
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources)))
+  rendered <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(any(grepl(" | 2,010 | Interval ", rendered, fixed = TRUE)))
 
   state_rows[4L] <- sub("yes,unknown,,1,$", "no,uncorrelated,Separate samples,0.8,Design memo", state_rows[4L])
   writeLines(enc2utf8(c(state_header, state_rows)), states, useBytes = TRUE)

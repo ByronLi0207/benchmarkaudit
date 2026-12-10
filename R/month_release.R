@@ -61,14 +61,17 @@ month_release_markdown <- function(report, inputs) {
     format(values, digits = 15L, trim = TRUE, scientific = FALSE, big.mark = ",", decimal.mark = ".",
            drop0trailing = TRUE)
   }
-  table <- report[c("Release period", "State FIPS", "State GEOID", "Measure", "Population",
+  table <- report[c("Release period", "State FIPS", "Measure", "Population",
                     "Release status", "Source", "People")]
   table$People <- ifelse(is.na(report$People), "", number(report$People))
   margin <- !is.na(report[["Margin of error (people)"]])
   interval <- !is.na(report[["Interval lower (people)"]])
+  mixed_uncertainty <- any(margin) && any(interval)
+  margin_label <- if (mixed_uncertainty) "90% margin +/-" else "Margin +/-"
+  interval_label <- if (mixed_uncertainty) "95% interval" else "Interval"
   table$Uncertainty <- rep("", nrow(report))
-  table$Uncertainty[margin] <- paste("90% margin +/-", number(report[["Margin of error (people)"]][margin]))
-  table$Uncertainty[interval] <- paste("95% interval", number(report[["Interval lower (people)"]][interval]),
+  table$Uncertainty[margin] <- paste(margin_label, number(report[["Margin of error (people)"]][margin]))
+  table$Uncertainty[interval] <- paste(interval_label, number(report[["Interval lower (people)"]][interval]),
                                        "to", number(report[["Interval upper (people)"]][interval]))
   radius <- unique(report[["Overlap radius"]][interval])
   if (length(radius) == 1L) {

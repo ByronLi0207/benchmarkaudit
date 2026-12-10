@@ -38,8 +38,8 @@ Quote thousands separators and use a decimal point. Estimates and margins
 are in people. The calculation uses 90\% input margins and 95\% output
 intervals. It assumes zero covariance between county errors.
 
-The console reports the review count, output path and keys that need review.
-The CSV includes the design notes and omits columns with no values. The
+The console reports the review count and output path. The report lists the
+groups and their open checks. The review CSV includes the design notes. The
 modeled county sum standard error assumes zero covariance between county
 errors. The Markdown table shows the keys, model results and open checks.
 
@@ -48,6 +48,8 @@ to keep the state count and its 90\% margin of error. Choose \code{model} for
 a group with no open model checks. Model counts are rounded to people and
 95\% interval bounds are rounded outward. Leave the source blank or omit a
 group to show its keys and review status with empty figures.
+CSV reports omit columns with no values. The release Markdown uses state FIPS
+as the state key. The release CSV also keeps the original state GEOID.
 
 Monthly inputs also accept \code{release_month}, \code{state_fips},
 \code{county_fips} (or \code{state_geoid} in the state file), \code{measure},

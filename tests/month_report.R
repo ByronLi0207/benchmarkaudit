@@ -25,9 +25,8 @@ check_month_report <- function() {
              states, useBytes = TRUE)
 
   console <- capture.output(result <- audit_month(counties, states, csv))
-  stopifnot(length(console) == 3L, console[1L] == "1 of 2 groups need review.",
-            chartr("\\", "/", console[2L]) == paste0("Wrote ", chartr("\\", "/", csv)),
-            console[3L] == "Review 2026-11 / 02 / 02000 / Uninsured / Under 65")
+  stopifnot(length(console) == 2L, console[1L] == "1 of 2 groups need review.",
+            chartr("\\", "/", console[2L]) == paste0("Wrote ", chartr("\\", "/", csv)))
   connection <- file(csv, "rb")
   bom <- readBin(connection, "raw", 3L)
   close(connection)
@@ -43,8 +42,9 @@ check_month_report <- function() {
   tryCatch(write_report(result, csv_c_locale, TRUE), finally = Sys.setlocale("LC_CTYPE", locale))
   stopifnot(identical(readBin(csv, "raw", n = file.size(csv)),
                       readBin(csv_c_locale, "raw", n = file.size(csv_c_locale))))
-  report <- utils::read.csv(csv, colClasses = "character", check.names = FALSE,
-                           fileEncoding = "UTF-8-BOM", encoding = "UTF-8")
+  lines <- readLines(csv, encoding = "UTF-8")
+  lines[1L] <- sub("^\ufeff", "", lines[1L])
+  report <- utils::read.csv(text = lines, colClasses = "character", check.names = FALSE, encoding = "UTF-8")
   stopifnot(identical(report$PERIOD, c("2026-11", "2026-11-30")),
             identical(report$STATEFP, c("02", "01")),
             identical(report$GEOID, c("02000", "01000")),

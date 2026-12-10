@@ -20,6 +20,9 @@ See the [width comparison](#how-much-narrower-is-the-interval) for the results.
 
 ## Prepare a CSV and print diagnostics
 
+Download `regional-example.csv` with the [curl command above](#compare-two-overlap-bounds)
+and run the example in the same folder.
+
 Use a data frame or a UTF-8 CSV with `estimate` and `se` or `moe`. Use the same
 units, population and period for the benchmark and regions, and check that the
 regions form a partition of the total. For ordinary
@@ -28,8 +31,6 @@ standard error. [ACS technical documentation](https://www2.census.gov/programs-s
 
 Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
 use `print(result, details = TRUE)`.
-
-Run this in the same folder after [downloading the example CSV](#compare-two-overlap-bounds).
 
 ```sh
 Rscript --vanilla -e '
@@ -67,8 +68,10 @@ write.csv(audit_row(x, units = "people"), stdout(), row.names = FALSE)
 "benchmark",1,0.95,"people",98604.1706612939,109033.829338706,10429.6586774122,98797.7092933252,108840.290706675,10042.5814133496,98797.7092933252,108840.290706675,10042.5814133496,0.0371131286300749,0.0728488729434373,103819,1
 ```
 
-Recompute the matched-design result with the replicate estimates bundled in
-the installed package. The ACS variance factor is `4 / 80`.
+### Check overlap with survey replicates
+
+Use the matched replicate estimates bundled in the installed package to
+recompute the design result. The ACS variance factor is `4 / 80`.
 
 ```sh
 Rscript --vanilla -e '
@@ -93,23 +96,30 @@ print(c(overlap = overlap))
 
 [ACS design results](../validation/acs_design.csv)
 
+`replicate_covariance()` estimates the joint sampling covariance. When the
+regional block `D` is positive definite, solve `D` against the benchmark
+cross-covariance `cross`. Divide the inner product with `cross` by the
+benchmark variance and take the square root. The example gives overlap 1
+because the benchmark repeats the regional sum. Use `?replicate_covariance`
+for the required inputs and [the method](../paper/method.md) for the formula.
+
 ## Review a monthly health table
 
-Use the synthetic [county input](../examples/health-counties.csv) and
-[state input](../examples/health-states.csv) from the source checkout with
-the current package installed.
+Download the synthetic county and state inputs to an empty folder and run
+the review with the installed package.
 
 ```sh
-Rscript --vanilla examples/review-month.R examples/health-counties.csv examples/health-states.csv review.csv
+curl -fL -o health-counties.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/health-counties.csv
+curl -fL -o health-states.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/health-states.csv
+Rscript --vanilla -e 'benchmarkaudit::audit_month("health-counties.csv", "health-states.csv", "review.csv")'
 ```
 
-The console gives the review count, the output path and the keys that need review.
+The console gives the review count and output path. The report lists the groups
+and their open checks.
 
 ```text
 2 of 4 groups need review.
 Wrote review.csv
-Review 2026-11 / 03 / 03000 / Uninsured / People under 65
-Review 2026-11 / 03 / 03000 / No usual source of care / People under 65
 ```
 
 The first CSV row keeps state `00` and GEOID `00000`. Its modeled estimate
@@ -120,10 +130,7 @@ Use `review.md` as the output path for a short table of keys, model results
 and open checks, with units and levels above the table. When importing the
 CSV into Excel, set `STATEFP` and `GEOID` to Text to keep the leading zeros.
 
-To write the same report from your data folder with the installed package, save
-your two inputs using the columns below as `counties.csv` and `states.csv` and run
-`Rscript --vanilla -e 'benchmarkaudit::audit_month("counties.csv", "states.csv", "review.csv")'`.
-
+For your own data, supply the paths to your county and state CSVs in the same call.
 Both input tables use `PERIOD`, `STATEFP`, `GEOID`, `INDICATOR`,
 `UNIVERSE`, `ESTIMATE_N` and `MOE90_N`. Use one row per county or state
 for each period, state, indicator and universe. Write periods as `YYYY-MM`
@@ -143,13 +150,15 @@ county error covariance and converts the 90% margins to standard errors.
 
 ## Prepare a monthly table for publication
 
-From the checkout with the current package installed, use the synthetic
-[county counts](../examples/release-counties.csv), [state counts](../examples/release-states.csv)
-and [source choices](../examples/release-sources.csv). The example has 1,324
-county rows and eight state rows across two months and two measures.
+Download the synthetic county counts, state counts and source choices to an
+empty folder and run the release export with the installed package. The example
+has 1,324 county rows and eight state rows across two months and two measures.
 
 ```sh
-Rscript --vanilla examples/review-month.R examples/release-counties.csv examples/release-states.csv examples/release-sources.csv release.csv
+curl -fL -o release-counties.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/release-counties.csv
+curl -fL -o release-states.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/release-states.csv
+curl -fL -o release-sources.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/release-sources.csv
+Rscript --vanilla -e 'benchmarkaudit::audit_month("release-counties.csv", "release-states.csv", "release.csv", sources = "release-sources.csv")'
 ```
 
 ```text
@@ -157,23 +166,23 @@ Rscript --vanilla examples/review-month.R examples/release-counties.csv examples
 Wrote release.csv
 ```
 
-Use `release.md` as the last argument for a table to paste into a brief.
+Change the output path to `release.md` for a table to paste into a brief.
 Three rows from that output are shown below. Counts and uncertainty are in people.
 
-| Release period | State FIPS | State GEOID | Measure | Population | Release status | Source | People | Uncertainty |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-10 | 40 | 40000 | Uninsured | People under 65 | Ready to publish | Model: weighted total | 305,688 | 95% interval 297,649 to 313,727 |
-| 2026-10 | 48 | 48000 | Uninsured | People under 65 | Ready to publish | Published state | 3,530,833 | 90% margin +/- 65,000 |
-| 2026-10 | 48 | 48000 | Medicaid | People under 65 | Needs review |  |  |  |
+| Release period | State FIPS | Measure | Population | Release status | Source | People | Uncertainty |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10 | 40 | Uninsured | People under 65 | Ready to publish | Model: weighted total | 305,688 | 95% interval 297,649 to 313,727 |
+| 2026-10 | 48 | Uninsured | People under 65 | Ready to publish | Published state | 3,530,833 | 90% margin +/- 65,000 |
+| 2026-10 | 48 | Medicaid | People under 65 | Needs review |  |  |  |
 
 Use the monthly input columns [above](#review-a-monthly-health-table) or
 the export names in the example. In order, `release_month`, `state_fips`,
 `county_fips` (or `state_geoid` in the state file), `measure`, `population`,
 `count_people` and `margin90_people` map to the seven common monthly columns.
-Keep the same state design fields. Omit the source file argument to review
-the same two count files before choosing what to publish. Match the source
-choices by period, state, measure and population. Use those same headers
-and add a `source` column.
+Keep the same state design fields. To see the open checks for a group marked
+`Needs review`, run the monthly review on the same two count files without
+`sources`. Match the source choices by period, state, measure and population.
+Use those same headers and add a `source` column.
 
 Enter `published state` to keep the state count and its original 90% margin
 of error. Enter `model` after the monthly review clears the open checks for
@@ -183,50 +192,34 @@ in the table with empty figures. Use separate rows for separate populations.
 
 The CSV uses a UTF-8 header and keeps the original state keys. Import its key
 columns as Text in Excel to keep leading zeros and the original date spelling.
-The confidence column gives percentages. The overlap radius applies to model
-rows. The Markdown report puts shared settings and input names above the table.
-From your own data folder, run the same export with the installed package.
-
-```sh
-Rscript --vanilla -e 'benchmarkaudit::audit_month("counties.csv", "states.csv", "release.csv", sources = "sources.csv")'
-```
+The confidence column gives percentages. The CSV omits columns that are empty
+for every group, including the interval bounds and overlap radius when every
+group uses the published state count. The Markdown report uses state FIPS as
+the state key and puts shared settings and input names above the table. When
+all reported figures use the same confidence level, it appears in the notes.
 
 ## Use a regional model with a prior
 
-Use `fit_local()` if you have a regional model with a Gaussian prior and a full
-regional sampling covariance matrix. Here the 95% coverage averages over the
-stated prior and sampling errors, holding the prior parameters and error
-scales fixed. Coverage can vary at particular true totals. The numbers below
-are in thousands of people.
-
-From a [source checkout](#get-the-source), install into the local library and
-run the example.
+Use `cchs_example()` to load a regional model with a Gaussian prior and a full
+regional sampling covariance matrix from the installed package. Here the 95%
+coverage averages over the stated prior and sampling errors with fixed prior
+parameters and error scales. Coverage can vary at particular true totals.
+The numbers below are in thousands of people.
 
 ```sh
-make install
-R_LIBS=.build/library Rscript --vanilla - <<'RS'
+Rscript --vanilla -e '
 library(benchmarkaudit)
 x <- cchs_example()
 fit <- fit_local(x$y, x$prior_mean, x$prior_cov, x$D)
 interval <- robust_interval(fit, x$z, x$w, x$s, x$targets$total$vector, radius = 0.95)
 print(round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2))
-RS
+'
 ```
 
 ```text
            lower            upper benchmark_weight 
          2668.18          2779.29             0.28 
 ```
-
-## Check overlap with survey replicates
-
-The [matched-replicate example](#audit-published-acs-margins) uses
-`replicate_covariance()` to estimate the joint sampling covariance. When the
-regional block `D` is positive definite, compute overlap by solving `D` against
-the benchmark cross-covariance `cross`. Divide the inner product with `cross`
-by the benchmark variance and take the square root. The example gives overlap
-1 because the benchmark repeats the regional sum. Use `?replicate_covariance`
-for the required inputs and [the method](../paper/method.md) for the formula.
 
 ## Choosing an overlap bound
 
