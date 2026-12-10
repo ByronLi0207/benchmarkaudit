@@ -2,16 +2,18 @@
 
 An R package for one question in small-area estimation: when regional survey estimates are adjusted toward a benchmark total that is itself a noisy estimate, how much precision does the benchmark really add?
 
-The usual calculation treats the benchmark's sampling error as independent of the regional estimates. Often they come from overlapping samples, so the errors are correlated and the gain is smaller. benchmarkaudit computes the gain under independence, the smallest gain over all cross-covariances up to a stated overlap, and an interval for the target that stays valid across that whole range.
+The usual calculation treats the benchmark's sampling error as independent of the regional sampling errors. Overlapping samples can make those errors correlated. benchmarkaudit computes the gain under independence, the smallest gain over all cross-covariances up to a stated overlap, and an interval for the target that stays valid across that whole range.
 
 ## Install
 
+Use R 4.1 or later. Install `remotes` once to install from GitHub.
+
 ```r
-# install.packages("remotes")
+install.packages("remotes", repos = "https://cloud.r-project.org")
 remotes::install_github("ByronLi0207/benchmarkaudit")
 ```
 
-Base R only.
+The installed package needs no additional R packages.
 
 ## Use
 
@@ -42,10 +44,10 @@ For your own data:
 | Function | Input | Output |
 | --- | --- | --- |
 | `fit_local(y, prior_mean, prior_cov, design_cov)` | regional estimates, a prior for the regional values, the sampling covariance of the estimates | the fit before benchmarking |
-| `benchmark_audit(fit, w, s, target, radius)` | benchmark weights `w`, its standard error `s`, the linear target, the overlap bound | the gain under independence and the guaranteed gain |
-| `robust_interval(fit, z, w, s, target, radius)` | the same plus the benchmark value `z` | an interval valid for every cross-covariance within the bound |
+| `benchmark_audit(local, weights, benchmark_se, target, radius)` | the local fit, benchmark weights and standard error, the linear target, the overlap bound | the gain under independence and the guaranteed gain |
+| `robust_interval(local, benchmark, weights, benchmark_se, target, radius)` | the same plus the observed benchmark | an interval valid for every cross-covariance within the bound |
 | `update_benchmark(...)` | a known cross-covariance | the ordinary posterior |
-| `replicate_covariance(...)` | replicate estimates | an estimated cross-covariance |
+| `replicate_covariance(...)` | matched replicate deviations from the full-sample estimates, and a survey variance factor | a joint covariance matrix |
 
 `radius` is between 0 and 1. It bounds the multiple correlation between the benchmark's sampling error and the regional sampling errors, so its square is the largest share of the benchmark's sampling variance that the regional errors could explain. Each function has a help page.
 
@@ -54,8 +56,14 @@ For your own data:
 `audit_table()` accepts a data frame or a UTF-8 CSV with `estimate` and `se` columns.
 It sums the direct estimates, assumes uncorrelated regional sampling errors, and
 uses one benchmark for the same total.
+Each estimate must be finite. Standard errors must be finite and nonnegative,
+with at least one positive regional standard error. The benchmark standard error
+must be positive. Column names ignore case and surrounding spaces. Optional
+`area` identifiers must be unique and nonempty. Other columns are ignored.
+In a CSV, use a decimal point, keep each record on one line, and quote values
+with comma thousands separators, such as `"1,250.50"`.
 
-Save [regional-estimates.csv](examples/regional-estimates.csv) in your working directory.
+Save the [raw regional-estimates.csv](https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv) in your working directory.
 The bundled survey counts and standard errors are in people. Run this with the package installed.
 
 ```sh
@@ -78,13 +86,18 @@ Guaranteed gain: 19.96%
 
 - The model is Gaussian and linear, with known covariance matrices.
 - One benchmark at a time.
-- The overlap bound is an assumption you supply. The package shows how the answer changes with it; it does not estimate it unless you have replicate weights.
+- Supply an overlap bound to audit sensitivity. For a study with matched replicate estimates, use the joint covariance to assess overlap separately.
 
 The method, the comparisons with other estimators and the validation runs are in [docs/results.md](docs/results.md) and [paper/method.md](paper/method.md). [docs/index.html](docs/index.html) is a page with an overlap slider that runs from a local copy.
 
 ## Tests
 
+Run from a source checkout with `make`, `uv`, and R 4.5.2. The test target uses
+`uv` to run the Python version in `runtime.lock`.
+
 ```sh
+git clone https://github.com/ByronLi0207/benchmarkaudit.git
+cd benchmarkaudit
 make test check
 ```
 

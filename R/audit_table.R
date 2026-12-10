@@ -2,17 +2,59 @@ audit_table_error <- function(location, column, detail) {
   stop(location, ", column ", column, ": ", detail, call. = FALSE)
 }
 
+trim_audit_field <- function(values) {
+  trimws(values, whitespace = "[\\h\\v]")
+}
+
+audit_csv_fields <- function(records) {
+  pattern <- '\\G(?:\\h*"(?:[^"]|"")*"\\h*|[^",]*),'
+  regmatches(records, gregexpr(pattern, records, perl = TRUE))
+}
+
+first_csv_nul_line <- function(path) {
+  connection <- gzfile(path, "rb")
+  on.exit(close(connection))
+  line <- 1L
+  previous_cr <- FALSE
+  repeat {
+    bytes <- readBin(connection, "raw", n = 65536L)
+    if (!length(bytes)) return(NA_integer_)
+    nul <- match(as.raw(0L), bytes)
+    if (!is.na(nul)) bytes <- bytes[seq_len(nul - 1L)]
+    cr <- bytes == as.raw(13L)
+    lf <- bytes == as.raw(10L)
+    line <- line + sum(cr) + sum(lf & !c(previous_cr, cr[-length(cr)]))
+    if (!is.na(nul)) return(line)
+    previous_cr <- cr[length(cr)]
+  }
+}
+
 read_audit_csv <- function(path) {
   if (!file.exists(path) || dir.exists(path) || file.access(path, 4) != 0L) {
     stop("Cannot read regional CSV: ", path, call. = FALSE)
   }
-  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  warned <- FALSE
+  lines <- withCallingHandlers(readLines(path, encoding = "UTF-8"), warning = function(warning) {
+    warned <<- TRUE
+    invokeRestart("muffleWarning")
+  })
+  # A missing final newline is harmless. Embedded NULs truncate fields.
+  nul <- if (warned) first_csv_nul_line(path) else NA_integer_
   invalid <- which(!validUTF8(lines))[1L]
-  if (!is.na(invalid)) {
-    audit_table_error(paste("line", invalid), 1L, "expected UTF-8 text")
+  if (!is.na(invalid) && (is.na(nul) || invalid <= nul)) {
+    marker <- "\ufffd"
+    record <- gsub(marker, "", lines[invalid], fixed = TRUE, useBytes = TRUE)
+    record <- iconv(record, from = "UTF-8", to = "UTF-8", sub = marker)
+    fields <- audit_csv_fields(paste0(record, ","))[[1L]]
+    column <- match(TRUE, grepl(marker, fields, fixed = TRUE), nomatch = length(fields) + 1L)
+    audit_table_error(paste("line", invalid), column, "invalid UTF-8; re-export the CSV as UTF-8")
+  }
+  if (!is.na(nul)) {
+    column <- length(audit_csv_fields(lines[nul])[[1L]]) + 1L
+    audit_table_error(paste("line", nul), column, "embedded NUL; re-export the CSV as UTF-8")
   }
   if (length(lines)) lines[1L] <- sub("^\ufeff", "", lines[1L])
-  line_numbers <- which(nzchar(trimws(lines)))
+  line_numbers <- which(nzchar(trim_audit_field(lines)))
   if (!length(line_numbers)) {
     audit_table_error("line 1", 1L, "expected a CSV header with estimate and se columns")
   }
@@ -20,8 +62,7 @@ read_audit_csv <- function(path) {
   # Consume fields in order and append a delimiter so a final empty field
   # is handled like any other. Quoted fields must end at the delimiter.
   records <- paste0(lines[line_numbers], ",")
-  pattern <- '\\G(?:[ \t]*"(?:[^"]|"")*"[ \t]*|[^",]*),'
-  fields <- regmatches(records, gregexpr(pattern, records, perl = TRUE))
+  fields <- audit_csv_fields(records)
   matched <- vapply(fields, function(record) sum(nchar(record)), numeric(1))
   malformed <- which(matched != nchar(records))[1L]
   if (!is.na(malformed)) {
@@ -30,7 +71,7 @@ read_audit_csv <- function(path) {
                       "invalid CSV quoting; each record must fit on one line")
   }
   decode <- function(record) {
-    values <- trimws(sub(",$", "", record))
+    values <- trim_audit_field(sub(",$", "", record))
     gsub('""', '"', sub('^"(.*)"$', '\\1', values), fixed = TRUE)
   }
   header <- decode(fields[[1L]])
@@ -39,8 +80,9 @@ read_audit_csv <- function(path) {
   if (!is.na(mismatch)) {
     location <- paste("line", line_numbers[mismatch])
     if (width[mismatch] < length(header)) {
-      column <- tolower(trimws(header[width[mismatch] + 1L]))
-      audit_table_error(location, sQuote(column, q = FALSE), "field is missing")
+      column <- tolower(trim_audit_field(header[width[mismatch] + 1L]))
+      audit_table_error(location, sQuote(column, q = FALSE),
+                        "field is missing; supply one field per header column")
     }
     audit_table_error(location, length(header) + 1L,
                       "unexpected field; quote values containing commas")
@@ -48,7 +90,8 @@ read_audit_csv <- function(path) {
   if (length(fields) == 1L) {
     audit_table_error(paste("line", line_numbers[1L]), "'estimate'", "expected at least one region")
   }
-  data <- as.data.frame(do.call(rbind, lapply(fields[-1L], decode)))
+  values <- decode(unlist(fields[-1L], use.names = FALSE))
+  data <- as.data.frame(matrix(values, ncol = length(header), byrow = TRUE))
   names(data) <- header
   list(data = data, header = paste("line", line_numbers[1L]),
        rows = paste("line", line_numbers[-1L]))
@@ -56,8 +99,10 @@ read_audit_csv <- function(path) {
 
 audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
   if (is.factor(values)) values <- as.character(values)
-  if (is.character(values) && is.null(dim(values))) {
-    values <- trimws(values)
+  text <- is.character(values) && is.null(dim(values))
+  if (text) values <- trim_audit_field(values)
+  original <- values
+  if (text) {
     pattern <- paste0("^[+-]?(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)",
                       "(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
     values[!grepl(pattern, values, perl = TRUE)] <- NA_character_
@@ -69,8 +114,13 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
   invalid <- !is.finite(values)
   if (nonnegative) invalid <- invalid | values < 0
   if (any(invalid)) {
-    detail <- if (nonnegative) "expected a finite, nonnegative number" else "expected a finite number"
-    audit_table_error(rows[which(invalid)[1L]], column, detail)
+    row <- which(invalid)[1L]
+    detail <- if (nonnegative) "enter a finite, nonnegative number" else "enter a finite number"
+    if (is.atomic(original) && is.null(dim(original)) &&
+        (is.na(original[row]) || (text && toupper(original[row]) %in% c("", "NA", "N/A")))) {
+      detail <- paste0("value is missing; ", detail)
+    }
+    audit_table_error(rows[row], column, detail)
   }
   values
 }
@@ -84,7 +134,7 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) 
     stop("regions must be a data frame or a CSV path", call. = FALSE)
   }
 
-  columns <- tolower(trimws(sub("^\ufeff", "", names(input$data))))
+  columns <- tolower(trim_audit_field(sub("^\ufeff", "", names(input$data))))
   for (column in c("estimate", "se", "area")) {
     matches <- sum(columns %in% column)
     label <- sQuote(column, q = FALSE)
@@ -101,7 +151,7 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) 
     if (!is.atomic(labels) || !is.null(dim(labels))) {
       audit_table_error(input$rows[1L], "'area'", "expected one identifier per region")
     }
-    areas <- trimws(as.character(labels))
+    areas <- trim_audit_field(as.character(labels))
     invalid <- which(is.na(labels) | !nzchar(areas) | duplicated(areas))[1L]
     if (!is.na(invalid)) {
       audit_table_error(input$rows[invalid], "'area'", "region identifiers must be nonempty and unique")

@@ -452,6 +452,20 @@ check("known covariance and its exact duplicate convention survive benchmark uni
   }
 })
 
+check("duplicate checks retain cancellation near the numeric limit", function() {
+  fit <- fit_local(c(1.7e308, -1.7e308), numeric(2), diag(2), .25 * diag(2))
+  weights <- c(1.5, 1.5)
+  cross <- c(.375, .375)
+  se <- sqrt(1.125)
+  result <- update_benchmark(fit, 0, weights, se, cross)
+  stopifnot(result$duplicate, identical(result$mean, fit$mean))
+})
+
+check("a finite benchmark cannot duplicate a weighted total beyond the numeric limit", function() {
+  fit <- fit_local(rep(1e308, 2), numeric(2), diag(2), .25 * diag(2))
+  has_error(update_benchmark(fit, 0, c(1, 1), sqrt(.5), c(.25, .25)), "inconsistent")
+})
+
 check("tiny positive Gaussian coverage levels have a positive half-width", function() {
   fit <- fit_local(0, 0, matrix(1), matrix(1))
   interval <- robust_interval(fit, 0, 0, 1, 1, 0, level = 1e-17)

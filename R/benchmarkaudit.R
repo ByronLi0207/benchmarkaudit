@@ -400,10 +400,11 @@ update_benchmark <- function(local, benchmark, weights, benchmark_se, cross_cov,
       weights <- weights * unit
       observed <- benchmark
     }
-    expected <- inner(weights, local$y)
-    if (abs(observed - expected) >
-        64 * .Machine$double.eps * max(abs(observed), sum(abs(weights * local$y)))) {
-      stop("benchmark is inconsistent with a deterministic duplicate of the local estimates",
+    discrepancy <- compensated_dot(c(observed, -weights), c(1, local$y))
+    roundoff <- 64 * .Machine$double.eps
+    allowance <- max(roundoff * abs(observed), sum(abs(weights) * (roundoff * abs(local$y))))
+    if (!is.finite(discrepancy) || abs(discrepancy) > allowance) {
+      stop("benchmark is inconsistent with a deterministic duplicate of the local estimates. Check benchmark against the weighted sum of y.",
            call. = FALSE)
     }
     posterior_mean <- local$mean
@@ -484,6 +485,12 @@ target_geometry <- function(local, weights, benchmark_se, target) {
   target_coordinates <- posterior_coordinates(local, target)
   benchmark_coordinates <- posterior_coordinates(local, weights)
   variance <- sum(target_coordinates^2)
+  sd <- sqrt(variance)
+  if (is.finite(variance) && variance < .Machine$double.xmin) {
+    # Squaring first can round away precision that is still present in the SD.
+    sd <- norm2(target_coordinates)
+    variance <- sd^2
+  }
   if (!is.finite(variance) || variance <= 0) {
     stop("target has a non-positive or unrepresentable posterior variance", call. = FALSE)
   }
@@ -492,14 +499,15 @@ target_geometry <- function(local, weights, benchmark_se, target) {
   scaled_norm <- norm2(direction)
   zero_gain_radius <- if (alpha == 0) 0 else abs(alpha) / benchmark_se / scaled_norm
   if (length(target) == 1L) {
-    zero_gain_radius <- abs(weights) * sqrt(local$design_cov[1, 1]) / benchmark_se
+    zero_gain_radius <- abs(weights) * local$design_factor[1, 1] / benchmark_se
   }
   if (zero_gain_radius > 1) {
     aggregate_variance <- inner(weights, local$design_cov %*% weights)
     if (is.finite(aggregate_variance) && aggregate_variance >= 0 &&
+        (length(target) != 1L || aggregate_variance >= .Machine$double.xmin) &&
         benchmark_se == sqrt(aggregate_variance)) zero_gain_radius <- 1
   }
-  list(variance = variance, alpha = alpha, direction = direction,
+  list(variance = variance, sd = sd, alpha = alpha, direction = direction,
        target_coordinates = target_coordinates, benchmark_coordinates = benchmark_coordinates,
        scaled_norm = scaled_norm, zero_gain_radius = zero_gain_radius)
 }
@@ -538,15 +546,22 @@ trust_region_minimum <- function(M, d, radius) {
   radius * direction / norm2(direction)
 }
 
-scalar_minimum <- function(design_var, local_var, weights, benchmark_se, radius) {
+scalar_minimum <- function(design_sd, local_sd, weights, benchmark_se, radius) {
   # After rescaling, minimize (k - |x|)^2 / (1 - x^2), with
   # k = |w| sqrt(D) / s. The feasible interior stationary point is 1/k.
-  signal <- abs(weights) * sqrt(design_var)
+  signal <- abs(weights) * design_sd
+  local_share <- local_sd / design_sd
+  relative_loading <- function(gap) {
+    ratio <- gap / benchmark_se
+    if (benchmark_se == 0 || (is.finite(ratio) && local_share >= .Machine$double.xmin)) {
+      return(local_share * ratio)
+    }
+    product_ratio(local_sd, gap, benchmark_se, design_sd)
+  }
   stationary <- benchmark_se / signal
   if (stationary <= radius) {
     # Evaluate k^2 - 1 as a product so nearly equal scales stay distinct.
-    ratio <- (local_var / design_var) * ((signal - benchmark_se) / benchmark_se) *
-      ((signal + benchmark_se) / benchmark_se)
+    ratio <- relative_loading(signal - benchmark_se) * relative_loading(signal + benchmark_se)
     gain <- if (ratio <= 1) ratio / (1 + ratio) else 1 / (1 + 1 / ratio)
     return(list(x = sign(weights) * stationary, gain = gain))
   }
@@ -555,16 +570,16 @@ scalar_minimum <- function(design_var, local_var, weights, benchmark_se, radius)
   } else {
     signal - benchmark_se * radius
   }
-  load <- sqrt(local_var / design_var) * (gap / benchmark_se)
+  load <- relative_loading(gap)
   sigma <- sqrt((1 - radius) * (1 + radius))
-  gain <- (load / norm2(c(load, sigma)))^2
+  gain <- if (is.infinite(load)) 1 else (load / norm2(c(load, sigma)))^2
   list(x = sign(weights) * radius, gain = gain)
 }
 
 multivariate_minimum <- function(local, weights, benchmark_se, geometry,
                                  radius, independent_gain) {
   s <- benchmark_se
-  target_unit <- geometry$target_coordinates / sqrt(geometry$variance)
+  target_unit <- geometry$target_coordinates / geometry$sd
   benchmark_sd <- norm2(c(s, geometry$benchmark_coordinates))
   benchmark_coord <- geometry$benchmark_coordinates / benchmark_sd
   noise_share <- s / benchmark_sd
@@ -670,7 +685,7 @@ benchmark_audit <- function(local, weights, benchmark_se, target, radius) {
   variance <- geometry$variance
   L <- t(local$design_factor)
   benchmark_sd <- norm2(c(s, geometry$benchmark_coordinates))
-  target_unit <- geometry$target_coordinates / sqrt(variance)
+  target_unit <- geometry$target_coordinates / geometry$sd
   independent_gain <- min(1, inner(target_unit, geometry$benchmark_coordinates / benchmark_sd)^2)
   zero_gain_radius <- geometry$zero_gain_radius
   zero_gain_feasible <- zero_gain_radius <= 1
@@ -685,7 +700,8 @@ benchmark_audit <- function(local, weights, benchmark_se, target, radius) {
     gain <- 0
   } else if (radius > 0 && independent_gain > 0) {
     if (length(target) == 1L) {
-      solution <- scalar_minimum(local$design_cov[1, 1], local$cov[1, 1], working_weights, s, radius)
+      solution <- scalar_minimum(local$design_factor[1, 1], abs(local$posterior_factor[1, 1]),
+                                 working_weights, s, radius)
       x <- solution$x
       gain <- solution$gain
     } else {
@@ -728,7 +744,7 @@ robust_interval <- function(local, benchmark, weights, benchmark_se, target,
   s <- benchmark_se / unit
   geometry <- target_geometry(local, working_weights, s, target)
   variance <- geometry$variance
-  target_sd <- sqrt(variance)
+  target_sd <- geometry$sd
   benchmark_sd <- norm2(c(s, geometry$benchmark_coordinates))
   correlation <- inner(geometry$target_coordinates / target_sd,
                        geometry$benchmark_coordinates / benchmark_sd)

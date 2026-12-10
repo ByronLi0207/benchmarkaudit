@@ -92,11 +92,36 @@ check_csv <- function() {
   check(scaled$audit$local_variance, 1030.5^2)
   write_csv("area,estimate,se\nNorth,1200,30\nNorth,850,40\n")
   table_error(audit_table(path, total, 40, radius), "line 3", "column 'area'")
+
+  write_csv(paste0('\ufeff\r\n ArEa ,\u00a0SE\u00a0,\u202fEstimate\u202f,notes\r\n\u00a0\r\n',
+                   '"North, district",30,\u00a0"1,200"\u00a0,"Revised ""frame"""\r\n',
+                   'South,4e1,850,\r\n'))
+  check(audit_table(path, total, 40, radius, level), result)
+
+  write_csv("area,estimate,se,notes\r\nNorth,1200,30,final\r\n\r\nSouth,850,,pending\r\n")
+  table_error(audit_table(path, total, 40, radius), "line 4", "column 'se'",
+              "missing", "enter a finite, nonnegative number")
+
+  utils::write.csv(data.frame(estimate = c(1200, NA), se = c(30, 40)), path, row.names = FALSE)
+  table_error(audit_table(path, total, 40, radius), "line 3", "column 'estimate'",
+              "missing", "enter a finite number")
+
+  writeBin(c(charToRaw('area,estimate,se\r\n\r\nNorth,"1,200",30'), as.raw(0L),
+             charToRaw('bad\r\n')), path)
+  table_error(audit_table(path, total, 40, radius), "line 3", "column 3", "NUL", "re-export")
+  writeBin(c(charToRaw('area,estimate,se\r\nNorth,'), as.raw(0L), charToRaw(',30')), path)
+  table_error(audit_table(path, total, 40, radius), "line 2", "column 2", "NUL", "re-export")
+
+  writeBin(c(charToRaw(enc2utf8('area,estimate,se,notes\r\nNorth,\u00a0"1,200"\u00a0,30,')),
+             as.raw(255L), charToRaw('\r\n')), path)
+  table_error(audit_table(path, total, 40, radius), "line 2", "column 4", "UTF-8", "re-export")
 }
 
 check_csv()
+check(audit_table(data.frame(area = regions$area, estimate = c("\u00a0 1200\u00a0", "850"),
+                             se = c("30", "\u202f40\u202f")), total, 40, radius, level), result)
 table_error(audit_table(data.frame(estimate = 1200, SE = NA), total, 40, radius),
-            "row 1", "column 'se'")
+            "row 1", "column 'se'", "missing", "enter a finite, nonnegative number")
 table_error(audit_table(data.frame(estimate = 1200, se = -30), total, 40, radius),
             "row 1", "column 'se'")
 table_error(audit_table(data.frame(estimate = 1200, se = 0), total, 40, radius),

@@ -19,3 +19,21 @@ stopifnot(identical(replicate_covariance(baseline, .5), .5 * tcrossprod(baseline
           inherits(try(replicate_covariance(rbind(baseline, c(0, 0)), .5, .2), silent = TRUE), "try-error"),
           inherits(try(replicate_covariance(baseline, .5, -1), silent = TRUE), "try-error"))
 cat("PASS joint replicate shrinkage preserves marginal variances and repairs the 81-by-80 rank limit.\n")
+
+deviations <- matrix(c(1, -2), ncol = 1, dimnames = list(c("Area", "Benchmark"), NULL))
+for (power in c(-550, 550)) {
+  covariance <- replicate_covariance(deviations * 2^power, 2^(-sign(power) * 1000))
+  expected <- matrix(c(1, -2, -2, 4), 2) * 2^(2 * power - sign(power) * 1000)
+  stopifnot(identical(unname(covariance), expected),
+            identical(rownames(covariance), rownames(deviations)))
+}
+cat("PASS replicate scaling keeps a representable covariance at both numeric extremes\n")
+
+invalid_deviations <- rbind(c(1, NA_real_), c(1, -2))
+message <- tryCatch(replicate_covariance(invalid_deviations, .25), error = conditionMessage)
+stopifnot(is.character(message), grepl("row 1, column 2", message, fixed = TRUE),
+          grepl("finite numeric", message, fixed = TRUE))
+message <- tryCatch(replicate_covariance(matrix(0), .25, .1), error = conditionMessage)
+stopifnot(is.character(message), grepl("row 1", message, fixed = TRUE),
+          grepl("shrinkage = 0", message, fixed = TRUE))
+cat("PASS replicate input errors identify the missing cell and zero-variance row\n")
