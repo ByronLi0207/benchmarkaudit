@@ -177,6 +177,62 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95) 
   local <- structure(list(mean = total, cov = matrix(variance), design_cov = matrix(variance),
                           design_factor = matrix(se), posterior_factor = matrix(se),
                           design_projection = matrix(1)), class = "benchmarkaudit_local")
-  list(audit = benchmark_audit(local, 1, benchmark_se, 1, radius),
-       interval = robust_interval(local, benchmark, 1, benchmark_se, 1, radius, level))
+  audit <- benchmark_audit(local, 1, benchmark_se, 1, radius)
+  interval <- robust_interval(local, benchmark, 1, benchmark_se, 1, radius, level)
+
+  cutoff <- central_normal_cutoff(level)
+  direct_margin <- cutoff * se
+  benchmark_margin <- cutoff * benchmark_se
+  direct <- interval_bounds(total, direct_margin)
+  benchmark_only <- interval_bounds(benchmark, benchmark_margin)
+  comparison <- data.frame(
+    lower = c(direct$lower, benchmark_only$lower, interval$lower),
+    upper = c(direct$upper, benchmark_only$upper, interval$upper),
+    width = 2 * c(direct_margin, benchmark_margin, interval$half_width),
+    row.names = c("Direct total", "Benchmark alone", "Adopted")
+  )
+  # Compare standard errors so endpoint rounding does not affect the reduction.
+  structure(list(audit = audit, interval = interval, comparison = comparison,
+                 radius = radius, width_reduction = (se - interval$sd) / se),
+            class = "benchmarkaudit_table")
+}
+
+print.benchmarkaudit_table <- function(x, ..., details = FALSE) {
+  weight <- x$interval$benchmark_weight
+  choice <- if (weight == 0) {
+    "the direct total"
+  } else if (weight == 1) {
+    "the benchmark alone"
+  } else {
+    "a weighted total"
+  }
+  percent <- function(fraction) {
+    if (fraction == 0) "0%" else sprintf("%#.4g%%", 100 * fraction)
+  }
+  cat("At overlap radius ", format(x$radius, trim = TRUE), ", use ", choice, ".\n", sep = "")
+  if (x$width_reduction > 0) {
+    cat("The adopted interval is ", percent(x$width_reduction),
+        " narrower than the direct interval.\n", sep = "")
+  } else {
+    cat("The adopted interval has the same width as the direct interval.\n")
+  }
+  if (x$radius < 1) {
+    cat("Check the survey design for evidence supporting this bound (see ?replicate_covariance).\n")
+  } else {
+    cat("See ?replicate_covariance to assess overlap from matched survey replicates.\n")
+  }
+
+  cat("\n", format(100 * x$interval$level, trim = TRUE),
+      "% confidence intervals in input units\n", sep = "")
+  print(x$comparison, ...)
+  cat("\nWith known covariance, the lower bound on variance reduction is ",
+      percent(x$audit$guaranteed_gain), " of the direct variance.\n", sep = "")
+
+  if (details) {
+    status <- if (x$audit$zero_gain_radius <= x$radius) "possible" else "unattainable"
+    cat("\nZero gain is ", status, " at this radius.\n", sep = "")
+    cat("The zero_gain_feasible flag applies over the full 0-1 range.\n\n")
+    print(x[c("audit", "interval")], ...)
+  }
+  invisible(x)
 }

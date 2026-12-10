@@ -1,6 +1,8 @@
 # Reproduction and validation outputs
 
-Run `make all` from the repository root. The reference environment in [runtime.lock](../runtime.lock) and the frozen aggregate data reproduce the figures, tables, and static explorer data. Run `make validation` to regenerate the tables and explorer data. Run `make figures` to render the PNGs from the validation output with the locked plotting environment. The tests can also run separately with `make test`. The proper Gaussian prior and all sensitivity inputs are defined explicitly in [the analysis](../analysis/).
+Run `make all` from the repository root to reproduce the tables, static explorer data, and sensitivity figure. `make validation` regenerates the tables and explorer data with the reference R version. `make figures` renders the sensitivity figure from those tables with the locked plotting environment. The reference environment is recorded in [runtime.lock](../runtime.lock), and the proper Gaussian prior and sensitivity inputs are defined in [the analysis](../analysis/).
+
+For maintenance, `make test` runs the regression tests and `make check` runs the standard R package checks. `make verify-demo` uses Node.js 22 or later to compare the published explorer data with the validation tables without changing any files.
 
 | Output | Contents |
 | --- | --- |
@@ -25,9 +27,8 @@ Run `make all` from the repository root. The reference environment in [runtime.l
 | [review_rank_deficiency.csv](review_rank_deficiency.csv) | Synthetic rank-deficient joint design with 81 areas, 80 replicates and an exactly additive benchmark. Compares the modeled overlap, full interval widths and model-based coverage under the raw design across three joint diagonal shrinkage levels. Widths are in synthetic count units. |
 | [review_comparisons.csv](review_comparisons.csv) and [review_affine_certificates.csv](review_affine_certificates.csv) | Benchmark-only, restricted and full-affine intervals on matched draws. Certificates compare the fitted worst variance with the error variance of the optimal predictor at a feasible covariance. |
 | [review_covariance_stress.csv](review_covariance_stress.csv) and [review_checks.txt](review_checks.txt) | Fixed generating covariance and alternative fits. The checks reproduce the reviewer scenarios with analytic coverage and simulation, and document affine optimizer agreement. |
-| [checks.txt](checks.txt) and [demo_checks.txt](demo_checks.txt) | Actual block Gaussian and coverage verification, optimizer checks, and full-precision browser data parity. |
-| [hero.png](hero.png) | Analytic prior-predictive coverage for the provincial total along the cancellation direction for the regional direct, budget-only and independence intervals. Markers report simulated coverage at the default overlap. |
-| [cover.png](cover.png) | Posterior variance reduction under independence and the sharp floor across known-covariance updates at the default budget, both relative to the regional-only posterior. |
+| [checks.txt](checks.txt) | Direct block Gaussian calculations, analytic coverage and simulations, and checks of the covariance witnesses. |
+| [sensitivity.png](sensitivity.png) | Interval width savings across prior scales and common area-error correlations. |
 
 At each simulated scenario the same latent draws and sampling-innovation draws are reused across methods. They are also reused between scenarios to make comparisons less noisy. The simulation results at separate radii are therefore dependent. Near the coverage endpoints, a zero binomial plug-in MCSE can arise from all simulated observations covering or all missing. Analytic coverage remains available for reference.
 

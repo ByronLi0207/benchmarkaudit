@@ -1,98 +1,107 @@
 # benchmarkaudit
 
-An R package for one question in small-area estimation: when regional survey estimates are adjusted toward a benchmark total that is itself a noisy estimate, how much precision does the benchmark really add?
-
-The usual calculation treats the benchmark's sampling error as independent of the regional sampling errors. Overlapping samples can make those errors correlated. benchmarkaudit computes the gain under independence, the smallest gain over all cross-covariances up to a stated overlap, and an interval for the target that stays valid across that whole range.
+This R package helps survey analysts decide whether a published total can make
+regional estimates more precise when both may use some of the same sample.
 
 ## Install
 
-Use R 4.1 or later. Install `remotes` once to install from GitHub.
+Use R 4.1 or later. The installed package needs no additional R packages.
 
 ```r
 install.packages("remotes", repos = "https://cloud.r-project.org")
 remotes::install_github("ByronLi0207/benchmarkaudit")
 ```
 
-The installed package needs no additional R packages.
+## Check a regional total from a CSV
 
-## Use
+The example uses British Columbia survey counts and approximate standard errors
+in people. The 95% intervals cover a fixed true total under the Gaussian
+sampling model. The calculation assumes zero sampling covariance between
+regions. No prior is used.
 
-The built-in example has the 16 health service delivery areas of British Columbia and a provincial benchmark. Counts are in thousands of people.
-
-```r
-library(benchmarkaudit)
-
-example <- cchs_example()
-fit <- fit_local(example$y, example$prior_mean, example$prior_cov, example$D)
-target <- example$targets$total$vector          # the provincial total
-
-audit <- benchmark_audit(fit, example$w, example$s, target, radius = 0.95)
-round(unlist(audit[c("independent_gain", "guaranteed_gain", "zero_gain_radius")]), 4)
-#> independent_gain  guaranteed_gain zero_gain_radius
-#>           0.4823           0.0207           0.9979
-
-interval <- robust_interval(fit, example$z, example$w, example$s, target, radius = 0.95)
-round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2)
-#>            lower            upper benchmark_weight
-#>          2668.18          2779.29             0.28
-```
-
-If the errors were independent, the benchmark would cut the posterior variance of the total by 48%. With an overlap bound of 0.95, only a 2% cut is guaranteed. The interval is the one that holds over that whole range.
-
-For your own data:
-
-| Function | Input | Output |
-| --- | --- | --- |
-| `fit_local(y, prior_mean, prior_cov, design_cov)` | regional estimates, a prior for the regional values, the sampling covariance of the estimates | the fit before benchmarking |
-| `benchmark_audit(local, weights, benchmark_se, target, radius)` | the local fit, benchmark weights and standard error, the linear target, the overlap bound | the gain under independence and the guaranteed gain |
-| `robust_interval(local, benchmark, weights, benchmark_se, target, radius)` | the same plus the observed benchmark | an interval valid for every cross-covariance within the bound |
-| `update_benchmark(...)` | a known cross-covariance | the ordinary posterior |
-| `replicate_covariance(...)` | matched replicate deviations from the full-sample estimates, and a survey variance factor | a joint covariance matrix |
-
-`radius` is between 0 and 1. It bounds the multiple correlation between the benchmark's sampling error and the regional sampling errors, so its square is the largest share of the benchmark's sampling variance that the regional errors could explain. Each function has a help page.
-
-## Audit a regional table
-
-`audit_table()` accepts a data frame or a UTF-8 CSV with `estimate` and `se` columns.
-It sums the direct estimates, assumes uncorrelated regional sampling errors, and
-uses one benchmark for the same total.
-Each estimate must be finite. Standard errors must be finite and nonnegative,
-with at least one positive regional standard error. The benchmark standard error
-must be positive. Column names ignore case and surrounding spaces. Optional
-`area` identifiers must be unique and nonempty. Other columns are ignored.
-In a CSV, use a decimal point, keep each record on one line, and quote values
-with comma thousands separators, such as `"1,250.50"`.
-
-Save the [raw regional-estimates.csv](https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv) in your working directory.
-The bundled survey counts and standard errors are in people. Run this with the package installed.
+The overlap bound `radius = 0.6` is a sensitivity scenario. It allows the
+regional errors to explain up to 36% of the benchmark's sampling variance.
+Marginal standard errors alone allow the full range up to `radius = 1`.
+Run both settings to see how much the conclusion depends on the bound.
 
 ```sh
+curl -fL -o regional-estimates.csv https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv
 Rscript --vanilla -e '
 library(benchmarkaudit)
-x <- audit_table(commandArgs(TRUE)[1], 2719800, 29566.87, radius = 0.6)
-cat(sprintf("Independent gain: %.2f%%\nGuaranteed gain: %.2f%%\n95%% interval: %.0f to %.0f people\n",
-            100 * x$audit$independent_gain, 100 * x$audit$guaranteed_gain,
-            floor(x$interval$lower), ceiling(x$interval$upper)))
+path <- commandArgs(TRUE)[1]
+print(audit_table(path, 2719800, 29566.87, radius = 0.6))
+print(audit_table(path, 2719800, 29566.87, radius = 1))
 ' regional-estimates.csv
 ```
 
 ```text
-Independent gain: 49.98%
-Guaranteed gain: 19.96%
-95% interval: 2667879 to 2771521 people
+At overlap radius 0.6, use a weighted total.
+The adopted interval is 10.54% narrower than the direct interval.
+Check the survey design for evidence supporting this bound (see ?replicate_covariance).
+
+95% confidence intervals in input units
+                  lower   upper    width
+Direct total    2661676 2777524 115848.9
+Benchmark alone 2661850 2777750 115900.0
+Adopted         2667879 2771521 103641.2
+
+With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
+At overlap radius 1, use the direct total.
+The adopted interval has the same width as the direct interval.
+See ?replicate_covariance to assess overlap from matched survey replicates.
+
+95% confidence intervals in input units
+                  lower   upper    width
+Direct total    2661676 2777524 115848.9
+Benchmark alone 2661850 2777750 115900.0
+Adopted         2661676 2777524 115848.9
+
+With known covariance, the lower bound on variance reduction is 0% of the direct variance.
 ```
 
-## Limits
+The width change compares the adopted interval with the direct sum. The
+variance reduction bound applies to updates that know the covariance.
 
-- The model is Gaussian and linear, with known covariance matrices.
-- One benchmark at a time.
-- Supply an overlap bound to audit sensitivity. For a study with matched replicate estimates, use the joint covariance to assess overlap separately.
+Use a data frame or a UTF-8 CSV with `estimate` and `se` columns. Use the same
+units, population and period for the benchmark and regions, and check that the
+regions form a partition of the total. Supply standard errors. For ordinary
+ACS counts with a 90% margin of error, divide that margin by 1.645 to get the
+standard error. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
 
-The method, the comparisons with other estimators and the validation runs are in [docs/results.md](docs/results.md) and [paper/method.md](paper/method.md). [docs/index.html](docs/index.html) is a page with an overlap slider that runs from a local copy.
+Use `?audit_table` for CSV formatting and model assumptions. Use
+`print(result, details = TRUE)` to inspect an `audit_table()` result named
+`result`.
+
+## Use a regional model with a prior
+
+Use `fit_local()` if you have a regional model with a Gaussian prior and a full
+regional sampling covariance matrix. Here the 95% coverage averages over the
+stated prior and sampling errors, holding the prior parameters and error
+scales fixed. Coverage can vary at particular true totals. The numbers below
+are in thousands of people.
+
+```r
+library(benchmarkaudit)
+x <- cchs_example()
+fit <- fit_local(x$y, x$prior_mean, x$prior_cov, x$D)
+interval <- robust_interval(fit, x$z, x$w, x$s, x$targets$total$vector, radius = 0.95)
+round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2)
+```
+
+```text
+           lower            upper benchmark_weight
+         2668.18          2779.29             0.28
+```
+
+For matched survey replicates, use `?replicate_covariance` to estimate the
+joint sampling covariance. The calculation handles one benchmark at a time.
+[Choosing a bound and interpreting the results](docs/results.md) · [Method](paper/method.md)
+
+Open `docs/index.html` in a browser from a source checkout to explore the precomputed scenarios.
 
 ## Tests
 
-Run from a source checkout with `make`, `uv`, and R 4.5.2. The test target uses
+Run from a source checkout with `make`, `uv` and R 4.5.2. The test target uses
 `uv` to run the Python version in `runtime.lock`.
 
 ```sh
@@ -101,6 +110,21 @@ cd benchmarkaudit
 make test check
 ```
 
-MIT license. The example uses published aggregate estimates from Statistics Canada and the US Census Bureau; see [inst/extdata/README.md](inst/extdata/README.md).
+With Node.js 22 or later and Chrome, run `make verify-demo browser-check`.
+`make verify-demo` exits nonzero on a version or data mismatch.
+
+```text
+node tools/verify-demo.cjs
+Chart data matches the validation tables. See validation/README.md for sources.
+node tools/test-chart.cjs
+1280px: chart, slider endpoints, and labels are usable in both views.
+390px: chart, slider endpoints, and labels are usable in both views.
+320px: chart, slider endpoints, and labels are usable in both views.
+```
+
+The package uses the [MIT license](LICENSE). The examples use Statistics Canada's
+*Health characteristics, two-year period estimates*, table 13-10-0972-01, under the
+Statistics Canada Open Licence, and public U.S. Census Bureau ACS B17001 variance
+replicate estimates. [Survey sources and terms](inst/extdata/README.md)
 
 Developed with AI coding assistants under the author's direction.

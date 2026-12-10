@@ -1,4 +1,4 @@
-"""Render the portfolio figures from the frozen-format validation tables."""
+"""Render the sensitivity figure from the validation tables."""
 
 import csv
 import math
@@ -11,7 +11,6 @@ from matplotlib.ticker import PercentFormatter
 ROOT = Path(__file__).resolve().parents[2]
 VALIDATION = ROOT / "validation"
 CREDIT = "ByronLi0207/benchmark-overlap-audit"
-DEFAULT_RADIUS = 0.95
 SENSITIVITY_RADIUS = 0.70
 SAVING_RULE = 0.05
 
@@ -25,20 +24,10 @@ def percent(value, digits=2):
     return f"{value:.{digits}%}"
 
 
-def default_rows(table):
-    return {
-        row["method"]: row
-        for row in table
-        if row["target"] == "total"
-        and row["direction"] == "cancellation"
-        and float(row["radius"]) == DEFAULT_RADIUS
-    }
-
-
 def finish_readable(fig, note, source, filename):
     """Use the template margins with extra space around the enlarged footer."""
     layout = fig._layout
-    left, right = layout["left"], layout["right"]
+    left = layout["left"]
     footer_scale = layout["u"] * 1.2
     ax = layout["ax"]
     fig.canvas.draw()
@@ -48,128 +37,14 @@ def finish_readable(fig, note, source, filename):
         pos = ax.get_position()
         ax.set_position([pos.x0 + overflow, pos.y0, pos.width - overflow, pos.height])
 
-    if note:
-        fig.text(left, 0.150, "Note: " + note, fontsize=8.6 * footer_scale,
-                 color=COLORS["dek"], family=SANS, va="top")
+    fig.text(left, 0.150, "Note: " + note, fontsize=8.6 * footer_scale,
+             color=COLORS["dek"], family=SANS, va="top")
     fig.text(left, 0.112, "Source: " + source, fontsize=8.6 * footer_scale,
              color=COLORS["dek"], family=SANS, va="top")
     fig.text(left, 0.070, CREDIT, fontsize=8.6 * footer_scale, fontweight="bold",
              color=COLORS["ink"], family=SANS, va="top")
     fig.savefig(VALIDATION / filename, dpi=fig.dpi, facecolor="white")
     plt.close(fig)
-
-
-def coverage_figure(frontier, simulations, area_count):
-    simulated = default_rows(simulations)
-    independent = simulated["independent"]
-    p_ind = float(independent["simulated_coverage"])
-    nominal = float(simulated["direct"]["analytic_coverage"])
-    radius = float(independent["radius"])
-    fig, ax = new_figure(
-        f"Assuming independence, {percent(p_ind)} of simulated intervals covered the total.",
-        f"Nominal {percent(nominal, 0)} intervals at synthetic overlap r = {radius:.2f} "
-        f"along the cancellation direction, using CCHS margins from {area_count} areas",
-        height_px=990,
-        title_chars=48,
-        subtitle_chars=85,
-    )
-    position = ax.get_position()
-    ax.set_position([position.x0, 0.275, position.width, position.y1 - 0.275])
-    style_axes(ax, grid_axis="y")
-    curves = {method: [] for method in ("direct", "robust", "independent")}
-    for row in frontier:
-        if row["target"] == "total" and row["direction"] == "cancellation" and row["method"] in curves:
-            curves[row["method"]].append((float(row["radius"]), float(row["coverage"])))
-    for curve in curves.values():
-        curve.sort()
-    shared = curves["direct"] == curves["robust"]
-    for method, color, linestyle, label in (
-        ("direct", COLORS["dek"], (0, (4, 3)), "Regional direct and budget-only" if shared else "Regional direct"),
-        ("robust", COLORS["ink"], (0, (1, 2)), "Budget-only interval"),
-        ("independent", COLORS["main"], "-", "Assumed independence"),
-    ):
-        if shared and method == "robust":
-            continue
-        x, y = zip(*curves[method])
-        ax.plot(x, y, color=color, linestyle=linestyle, lw=2.2, label=label)
-
-    if shared:
-        axis_x, coverage = curves["direct"][0]
-        ax.annotate("Shared analytic coverage", (axis_x, coverage),
-                    xytext=(11, 10), textcoords="offset points", fontsize=11.5,
-                    color=COLORS["dek"], family=SANS, va="bottom")
-
-    ax.axvline(radius, color=COLORS["neutral"], lw=0.9)
-    for method, label, color, marker, fill, size, offset, align in (
-        ("direct", "Regional direct", COLORS["dek"], "o", "white", 10, -11, "top"),
-        ("robust", "Budget-only interval", COLORS["ink"], "D", COLORS["ink"], 4.8, 11, "bottom"),
-        ("independent", "Assumed independence", COLORS["main"], "o", COLORS["main"], 7.5, -9, "top"),
-    ):
-        point = float(simulated[method]["simulated_coverage"])
-        edge = color if method == "direct" else "white"
-        ax.plot(radius, point, marker, ms=size, markerfacecolor=fill, markeredgecolor=edge,
-                markeredgewidth=0.9, zorder=4, label=method + " simulation")
-        leader = None if method == "independent" else {
-            "arrowstyle": "-", "color": color, "lw": 0.75, "relpos": (1, 0.5), "shrinkB": 5,
-        }
-        ax.annotate(
-            f"{label}  {percent(point)}",
-            (radius, point), xytext=(-11, offset), textcoords="offset points",
-            ha="right", va=align, family=SANS, fontsize=11.5, fontweight="bold",
-            color=color, arrowprops=leader,
-        )
-    ax.set_xlim(-0.017, 1.045)
-    ax.set_ylim(0.795, 1.005)
-    ax.set_xticks([0, 0.25, 0.5, 0.75, radius, 1],
-                  ["0", "0.25", "0.50", "0.75", f"{radius:.2f}", ""])
-    ax.set_yticks([0.80, 0.85, 0.90, nominal, 1.0])
-    ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
-    ax.set_xlabel("Sampling-error overlap r", family=SANS, fontsize=12,
-                  color=COLORS["dek"], labelpad=10)
-    finish_readable(
-        fig,
-        note=(f"Lines are analytic. Dots use {int(independent['repetitions']):,} "
-              f"draws (seed {independent['seed']})."),
-        source="validation/frontier.csv and simulation.csv.",
-        filename="hero.png",
-    )
-
-
-def variance_cover(frontier, area_count):
-    selected = default_rows(frontier)["oracle"]
-    independent = float(selected["independent_gain"])
-    floor = float(selected["guaranteed_gain"])
-    radius = float(selected["radius"])
-    fig, ax = new_figure(
-        f"With known covariance, the minimum gain is {percent(floor)}, "
-        f"versus {percent(independent)} under assumed independence.",
-        f"Reduction from the regional-only posterior variance for the provincial total. "
-        f"Synthetic budget r ≤ {radius:.2f}, using CCHS margins from {area_count} areas",
-        title_chars=49,
-        subtitle_chars=82,
-    )
-    style_axes(ax, grid_axis=None)
-    x_upper = math.ceil(independent * 10) / 10 + 0.10
-    positions = [0.65, 0.35]
-    bars = ax.barh(
-        positions, [independent, floor], height=0.16,
-        color=[COLORS["neutral"], COLORS["main"]],
-    )
-    ax.bar_label(
-        bars, labels=[percent(independent), percent(floor)], padding=7,
-        fontsize=15, color=COLORS["ink"], family=SANS,
-    )
-    ax.set_yticks(positions, ["Assumed independence", "Known covariance\nMinimum over budget"])
-    ax.tick_params(axis="y", labelsize=12.5, pad=12, labelcolor=COLORS["ink"])
-    ax.set_xticks([])
-    ax.set_xlim(0, x_upper)
-    ax.set_ylim(-0.04, 1.04)
-    finish_readable(
-        fig,
-        note=None,
-        source="validation/frontier.csv and published_margins.csv.",
-        filename="cover.png",
-    )
 
 
 def sensitivity_figure(table, area_count):
@@ -249,9 +124,6 @@ def sensitivity_figure(table, area_count):
 
 def main():
     area_count = int(rows("published_margins.csv")[0]["areas"])
-    frontier = rows("frontier.csv")
-    coverage_figure(frontier, rows("simulation.csv"), area_count)
-    variance_cover(frontier, area_count)
     sensitivity_figure(rows("sensitivity.csv"), area_count)
 
 

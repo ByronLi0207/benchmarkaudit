@@ -15,7 +15,7 @@ Usage
     )
     ...draw on ax with matplotlib...
     finish(fig, note="Nominal level 5%.", source="deliverables/sample-results.json",
-           credit="ByronLi0207/experiment-workbench", path="cover.png")
+           credit="ByronLi0207/experiment-workbench", path="figure.png")
 
 Python 3.9 compatible. Requires matplotlib only.
 """

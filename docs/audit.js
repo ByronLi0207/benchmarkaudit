@@ -12,17 +12,7 @@
   };
   const coverageText = (interval) => analyticPct(
     interval?.analyticCoverage ?? interval?.coverage, interval?.analyticCertain);
-  const pp = (value) => (100 * value).toFixed(2) + " pp";
   const decimal = (value, digits = 3) => finite(value) ? value.toFixed(digits) : "—";
-  const whole = new Intl.NumberFormat("en-CA", {maximumFractionDigits: 0});
-  const number = (value) => finite(value) ? whole.format(value) : "—";
-  const methods = [
-    ["direct", "Regional direct", "Direct regional estimates, without pooling or a benchmark."],
-    ["regional", "Regional model", "Posterior conditioned on the regional estimates."],
-    ["independent", "Assume independent", "Joint update with regional-to-benchmark covariance set to zero."],
-    ["oracle", "Known covariance", "Joint update using the true covariance from this simulation."],
-    ["robust", "Budget-only interval", "Interval based on a worst-case error variance within the overlap budget."]
-  ];
   const palette = {
     grid: "#e5e5e5",
     axis: "#777777",
@@ -35,7 +25,7 @@
   };
 
   if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
-    fill("loading", "The scenario data could not be loaded. Run the repository's reproduction command to rebuild data.js.");
+    fill("loading", "The scenario data could not be loaded. Run make validation from the source checkout to rebuild data.js.");
     return;
   }
 
@@ -105,37 +95,6 @@
     radiusControl.disabled = activeGroup.length < 2;
   }
 
-  function renderTable(intervals) {
-    const rows = methods.map(([id, label, description]) => {
-      const row = document.createElement("tr");
-      row.className = id;
-      const method = document.createElement("th");
-      method.scope = "row";
-      method.textContent = label;
-      method.title = description;
-      const coverage = document.createElement("td");
-      const estimate = document.createElement("strong");
-      const item = intervals[id];
-      estimate.textContent = coverageText(item);
-      coverage.append(estimate);
-      const estimateSim = document.createElement("td");
-      estimateSim.textContent = pct(item?.simCoverage);
-      const mcse = document.createElement("td");
-      mcse.className = "mcse";
-      mcse.textContent = finite(item?.mcse) ? pp(item.mcse) : "—";
-      mcse.title = "Monte Carlo standard error in percentage points";
-      const details = [];
-      if (finite(item?.pairedMcse)) details.push("Paired Monte Carlo SE versus budget-only " + pp(item.pairedMcse));
-      if (details.length) estimateSim.title = details.join(" · ");
-      const width = document.createElement("td");
-      width.textContent = number(item?.length);
-      if (finite(item?.length)) width.setAttribute("aria-label", number(item.length) + " people");
-      row.append(method, coverage, estimateSim, mcse, width);
-      return row;
-    });
-    byId("interval-table").replaceChildren(...rows);
-  }
-
   function makeSvg(tag, attributes, text) {
     const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
@@ -165,7 +124,7 @@
     const width = Math.max(260, Math.round(chart.getBoundingClientRect().width));
     const compact = width < 480;
     const height = compact ? 250 : 334;
-    const bounds = {left: 51, right: width - (compact ? 98 : 156), top: 14, bottom: height - 41};
+    const bounds = {left: 51, right: width - (compact ? 108 : 156), top: 14, bottom: height - 41};
     const coverageMode = mode === "coverage";
     const covarianceLabel = compact ? "Known cov." : "Known covariance";
     const comparisonDirection = {
@@ -201,15 +160,6 @@
     const py = (value) => bounds.bottom - (value - lo) * (bounds.bottom - bounds.top) / (hi - lo);
     chart.setAttribute("viewBox", "0 0 " + width + " " + height);
     chart.style.height = height + "px";
-    const description = byId("chart-description");
-    const scenario = "At overlap " + decimal(row.r) + " in the selected covariance direction (" +
-      directions.get(row.direction).label + "), ";
-    description.textContent = coverageMode
-      ? scenario + "analytic coverage is " + coverageText(row.intervals.independent) + " under independence, " +
-        coverageText(row.intervals.oracle) + " with known covariance, and " + coverageText(row.intervals.robust) +
-        " for the budget-only interval. The nominal coverage is " + pct(nominal, 0) + "."
-      : scenario + "the independent claim is " + pct(independentGain(row)) +
-        " posterior variance saved, with a whole-budget minimum of " + pct(floorGain(row)) + ".";
     const layers = [];
     for (const tick of yTicks) {
       const isNominal = coverageMode && Math.abs(tick - nominal) < 1e-10;
@@ -269,7 +219,7 @@
     const label = makeSvg("text", {x: labelX, y: pointY - 9, "text-anchor": alignRight ? "end" : "start",
       class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"},
       coverageMode ? coverageText(row.intervals.independent) : pct(labelValue));
-    chart.replaceChildren(description, ...layers, label);
+    chart.replaceChildren(byId("chart-description"), ...layers, label);
 
     // Measure the rendered glyphs so the label and its halo stay inside the viewBox.
     const inset = 4;
@@ -280,160 +230,31 @@
     if (dx || dy) label.setAttribute("transform", "translate(" + dx + " " + dy + ")");
   }
 
-  function renderFigureText(row, direction, comparator) {
-    const coverageMode = mode === "coverage";
-    const alt = comparator.find((scenario) => Math.abs(scenario.r - row.r) < 1e-12);
-    fill("coverage-title", coverageMode ? "The independent fit has " + coverageText(row.intervals.independent) + " analytic coverage"
-      : "Known covariance gives a minimum gain of " + pct(floorGain(row)));
-    fill("direction-note", direction.description);
-    byId("gain-result").hidden = coverageMode;
-    fill("selected-gain", pct(oracleGain(row)));
-    const context = coverageMode
-      ? "Analytic coverage of nominal " + pct(nominal, 0) + " intervals under synthetic dependence." +
-        " At the selected overlap the budget-only interval covers " + coverageText(row.intervals.robust) + "." +
-        (alt ? " “" + comparisonLabel(alt.direction) + "” has " + coverageText(alt.intervals.independent) + " coverage." : "")
-      : "Gains are relative to the regional-only posterior variance.";
-    fill("figure-caption", context);
-  }
-
   function render() {
     const row = activeGroup[Number(radiusControl.value)];
-    const currentTarget = targets.get(row.target);
-    const currentDirection = directions.get(row.direction);
+    const direction = directions.get(row.direction);
     const comparison = groups.get(key(row.target, comparisonControl.value)) || [];
+    const coverageMode = mode === "coverage";
     selectedRadius = row.r;
-    const displayRadius = decimal(row.r, 3);
+    const displayRadius = decimal(row.r);
     fill("radius-value", displayRadius);
     radiusControl.setAttribute("aria-valuetext", "Overlap radius " + displayRadius);
     fill("radius-square", pct(row.r * row.r));
-    fill("interval-radius", displayRadius);
-    fill("target-caption", currentTarget.referenceLabel || currentTarget.label);
-    fill("claim", pct(row.independentGain));
-    fill("floor", pct(row.guaranteedGain));
-    renderFigureText(row, currentDirection, comparison);
-    const count = data.replications;
-    const simulated = Object.values(row.intervals).some((item) => finite(item?.simCoverage));
-    const simulationNote = simulated && finite(count)
-      ? " Simulation uses " + number(count) + " matched draws."
-      : " Simulation checks are available at selected radii.";
-    fill("coverage-note", "Coverage averages over latent targets and sampling errors." + simulationNote);
+    fill("direction-note", direction.description);
+    fill("chart-title", coverageMode ? "Interval coverage" : "Posterior variance gain");
+    byId("coverage-scope").hidden = !coverageMode;
 
-    const interval = row.intervals.robust;
-    const minCoverage = interval?.minCoverage ?? row.robustMinCoverage;
-    const robustDetail = finite(minCoverage) ?
-      " With the Gaussian prior, working design covariance, and benchmark standard error fixed, its model-based coverage is at least " +
-      pct(minCoverage, 0) + " across all permitted cross-covariances." : "";
-    const weight = interval?.weight ?? row.robustWeight;
-    const zeroWeight = finite(weight) && Math.abs(weight) < 1e-10;
-    const observedInterval = finite(interval?.lower) && finite(interval?.upper)
-      ? "The budget-only interval on the published counts is " + number(interval.lower) + "–" + number(interval.upper) + " people."
-      : "The budget-only interval varies the benchmark weight with the overlap budget.";
-    const inputNote = " The plug-in calculation uses prior scales based on sizes inferred from the released counts and proportions, and sampling error scales estimated from the published interval widths.";
-    fill("robust-readout", interval ? observedInterval + robustDetail + inputNote +
-      (zeroWeight ? " At this overlap the benchmark receives zero weight." : "") : "");
-    let note = "The variance floor assumes the true covariance is supplied to each joint update.";
-    if (finite(currentTarget.cancellationRadius)) {
-      const threshold = currentTarget.cancellationRadius;
-      note += threshold > 1
-        ? " Zero gain is outside the feasible radius for this target."
-        : " Gain can first vanish at r = " + decimal(threshold, 4) + ".";
-    }
-    fill("guarantee-note", note);
-    renderTable(row.intervals);
+    const readout = coverageMode
+      ? "For nominal " + pct(nominal, 0) + " intervals, coverage is " +
+        coverageText(row.intervals.independent) + " under independence, " +
+        coverageText(row.intervals.oracle) + " with known covariance, and " +
+        coverageText(row.intervals.robust) + " for the budget-only interval."
+      : "Assuming independence gives a " + pct(independentGain(row)) + " variance reduction. With known covariance, the reduction is " +
+        pct(oracleGain(row)) + " in this direction and at least " + pct(floorGain(row)) +
+        " across the overlap bound. Gains are relative to the regional-only posterior variance.";
+    fill("figure-readout", readout);
+    fill("chart-description", "At overlap " + displayRadius + " (" + direction.label + "). " + readout);
     plot(row, comparison);
-  }
-
-  function renderEvidence() {
-    if (data.cchs) {
-      const cchs = data.cchs;
-      const gap = cchs.gap ?? Math.abs(cchs.benchmark - cchs.regionalSum);
-      fill("cchs-context", cchs.context || "Adults reporting a very strong or somewhat strong sense of belonging to their local community.");
-      fill("cchs-benchmark", number(cchs.benchmark));
-      fill("cchs-sum", number(cchs.regionalSum));
-      fill("cchs-gap", number(Math.abs(gap)));
-      byId("cchs-values").hidden = false;
-      const byRounding = finite(cchs.roundingTolerance) && Math.abs(gap) <= cchs.roundingTolerance;
-      fill("cchs-note", cchs.note || (byRounding ? "The gap is within rounding tolerance. " : "") +
-        "Published intervals anchor the simulation scales. The joint sampling covariance is unspecified.");
-    }
-    if (!data.acs) return;
-    const acs = data.acs;
-    byId("acs-card").hidden = false;
-    fill("acs-title", acs.label || "U.S. release · Replicate-weight check");
-    fill("acs-context", acs.description || "");
-    const diagonalNote = finite(acs.diagonalOverlap)
-      ? " The diagonal calculation replaces the regional covariance matrix while holding the benchmark variance and cross-covariances fixed."
-      : "";
-    fill("acs-note", acs.note || (finite(acs.overlap) && acs.overlap > 1 - 1e-9
-      ? "The released benchmark is an exact duplicate for this count." : "") + diagonalNote);
-    const values = [];
-    if (finite(acs.overlap)) values.push({label: "Replicate overlap r", value: decimal(acs.overlap, 5)});
-    if (finite(acs.diagonalOverlap)) values.push({label: "Overlap with diagonal D", value: decimal(acs.diagonalOverlap, 5)});
-    values.push(...(acs.checks || []));
-    const readout = byId("acs-values");
-    for (const entry of values) {
-      const term = document.createElement("dt");
-      const def = document.createElement("dd");
-      term.textContent = entry.label;
-      def.textContent = entry.value;
-      readout.append(term, def);
-    }
-    if (acs.source) {
-      const source = document.createElement("a");
-      source.href = typeof acs.source === "string" ? acs.source : acs.source.url;
-      source.textContent = acs.source.label || "U.S. Census Bureau source";
-      byId("acs-source").append(source);
-    }
-  }
-
-  function renderArticleSummary(defaultRow) {
-    fill("intro-nominal", pct(nominal, 0));
-    fill("intro-direction", directions.get(defaultRow.direction).label.toLowerCase());
-    fill("intro-radius", decimal(defaultRow.r, 2));
-    byId("intro-finding").hidden = false;
-    const allIntervals = data.scenarios.flatMap((scenario) => Object.values(scenario.intervals));
-    const simulated = allIntervals.filter((interval) => finite(interval.simCoverage));
-    const maxDiff = Math.max(...simulated.map((interval) =>
-      Math.abs(interval.simCoverage - interval.analyticCoverage)));
-    fill("validation-results", "The browser data matched " + number(allIntervals.length) +
-      " analytic rows and " + number(simulated.length) + " simulated rows. The largest absolute simulated-versus-analytic " +
-      "coverage difference was " + (100 * maxDiff).toFixed(3) + " percentage points.");
-    const review = data.review;
-    const partial = review.partialPartition;
-    fill("affine-review", "In the default provincial scenario, the budget-only interval spans " +
-      number(review.restrictedWidth) + " people. Allowing all regional coefficients to vary gives a full-affine interval spanning " +
-      number(review.affineWidth) + " people at the same worst-case coverage.");
-    fill("partial-partition-review", "With " + partial.county + " withheld, the state count has design overlap " +
-      decimal(partial.overlap) + " with the remaining counties. Subtracting those counties from the state count recovers the withheld direct count. Adding the state count reduces its posterior variance by " +
-      pct(partial.varianceGain) + " relative to using the retained counties alone.");
-    const metro = review.metro;
-    if (metro) {
-      const priorSensitivity = finite(metro.countyPriorGain)
-        ? " With separate prior effects for the counties outside Delaware, the gain is " + pct(metro.countyPriorGain, 3) + " for the metro total" +
-          (finite(metro.componentPriorGain)
-            ? " and " + pct(metro.componentPriorGain, 3) + " when using the published outside county counts as separate observations."
-            : ".")
-        : "";
-      const blockedCoverage = finite(metro.minimumBlockedCoverage) && finite(metro.maximumBlockedCoverage)
-        ? " With consecutive blocks from the same release, analytic coverage ranges from " +
-          analyticPct(metro.minimumBlockedCoverage) + " to " + analyticPct(metro.maximumBlockedCoverage) + "."
-        : "";
-      fill("metro-overlap-review", "With all Delaware counties retained, the Philadelphia metro poverty count overlaps only New Castle County. Its joint replicate design overlap is " +
-        decimal(metro.designOverlap) + ", and its effective overlap after accounting for latent out-of-state counts is " +
-        decimal(metro.effectiveOverlap, 4) + ". With the joint covariance supplied, adding the metro count reduces posterior variance for Delaware’s total by " +
-        pct(metro.gain, 3) + "." + priorSensitivity +
-        " Using alternating replicate columns from this release, the measured-radius interval for Delaware’s total has minimum analytic prior-predictive coverage of " +
-        analyticPct(metro.minimumSplitCoverage) + "." + blockedCoverage);
-      byId("metro-overlap-review").hidden = false;
-    }
-    if (finite(review.fixedTruthCoverage)) {
-      fill("fixed-truth-stress", "In a fixed-truth stress test with a large shift in one region, " +
-        "analytic coverage of that region’s budget-only interval is " + analyticPct(review.fixedTruthCoverage) + ".");
-      byId("fixed-truth-stress").hidden = false;
-    }
-    fill("covariance-stress-review", "For the provincial total, fitting a diagonal design covariance when the true area-error correlation is " +
-      decimal(review.areaErrorCorrelation, 2) + " gives " + analyticPct(review.wrongCovarianceCoverage) +
-      " analytic coverage along the specified cancellation direction.");
   }
 
   targetOptions.addEventListener("change", (event) => {
@@ -465,10 +286,7 @@
 
   configureDirections();
   configureRadius();
-  renderArticleSummary(activeGroup[Number(radiusControl.value)]);
-  renderEvidence();
   byId("loading").hidden = true;
   byId("explorer").hidden = false;
-  byId("intervals").hidden = false;
   render();
 })();

@@ -44,12 +44,44 @@ stopifnot(abs(result$interval$benchmark_weight - weights[best]) <= 0.00005,
 check(result$interval$sd^2, worst_risk[best])
 cat("PASS table audit and interval agree with GLS and a weight grid\n")
 
+# Equal standard errors give equal weights and the adopted variance is
+# 50^2 * (1 + radius) / 2 at the worst-case correlation.
+comparison <- audit_table(regions, total, 50, radius = 0.6)
+centers <- c(2050, total, (2050 + total) / 2)
+half_widths <- qnorm(0.975) * c(50, 50, 50 * sqrt(0.8))
+check(comparison$comparison$lower, centers - half_widths)
+check(comparison$comparison$upper, centers + half_widths)
+check(comparison$comparison$width, 2 * half_widths)
+check(comparison$width_reduction, 1 - sqrt(0.8))
+
+brief <- capture.output(print(comparison))
+stopifnot(grepl("radius 0.6", brief[1], fixed = TRUE),
+          any(grepl("10.56% narrower", brief, fixed = TRUE)),
+          any(grepl("lower bound on variance reduction is 20.00%", brief, fixed = TRUE)),
+          !any(grepl("zero_gain_feasible", brief, fixed = TRUE)))
+details <- capture.output(print(comparison, details = TRUE))
+stopifnot(comparison$audit$zero_gain_feasible,
+          comparison$audit$zero_gain_radius == 1,
+          any(grepl("Zero gain is unattainable at this radius", details, fixed = TRUE)),
+          any(grepl("zero_gain_feasible", details, fixed = TRUE)))
+
+# Endpoint spacing can exceed the entire modeled width at a large center.
+large_center <- audit_table(data.frame(estimate = 1e200, se = 2e-162),
+                            1e200, 2e-162, radius = 0.6)
+check(large_center$comparison$width / (2 * qnorm(0.975) * 2e-162),
+      c(1, 1, sqrt(0.8)))
+check(large_center$width_reduction, 1 - sqrt(0.8))
+cat("PASS table compares widths and keeps zero-gain diagnostics in the detailed printout\n")
+
 for (case in list(c(40, 1, 0.36), c(80, 0, 0), c(50, 0, 0))) {
   boundary <- audit_table(regions, total, case[1], radius = 1)
   check(boundary$interval$benchmark_weight, case[2])
   check(boundary$audit$guaranteed_gain, case[3])
   values <- (1 - case[2]) * c(2050, 50) + case[2] * c(total, case[1])
   check(c(boundary$interval$center, boundary$interval$sd), values)
+  check(boundary$width_reduction, 1 - values[2] / 50)
+  choice <- if (case[2] == 1) "use the benchmark alone" else "use the direct total"
+  stopifnot(grepl(choice, capture.output(print(boundary))[1], fixed = TRUE))
 }
 single <- audit_table(data.frame(ESTIMATE = 1200, SE = 30), total, 40, radius)
 check(single$audit$local_variance, 900)

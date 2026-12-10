@@ -1,50 +1,44 @@
 [hidden] { display: none !important; }
-.byline { margin-bottom: 16px; }
-.lede { margin-bottom: 9px; }
-#explorer { margin-top: 18px; }
-.figure-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 5px 16px; margin-bottom: 10px; }
-.figure-title { color: #2a2a2a; font-size: 22px; font-weight: 650; line-height: 1.25; margin: 0; padding: 0; border: 0; }
+figure.wide {
+  width: min(920px, calc(100vw - 40px));
+  margin: 18px 0 24px calc((100% - min(920px, calc(100vw - 40px))) / 2);
+}
+
+.figure-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px 16px;
+  margin-bottom: 10px;
+}
+.figure-title { font-size: 22px; line-height: 1.25; margin: 0; }
 .metric-options, .target-options { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
 .metric-options label, .target-options label { display: flex; gap: 5px; align-items: baseline; }
 .metric-options input, .target-options input { margin: 0; accent-color: var(--data); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 5px 20px; align-items: center; font-size: 15px; margin-bottom: 5px; }
+.controls > label, .radius-control label { display: flex; gap: 8px; align-items: center; max-width: 100%; }
+select { font: inherit; padding: 2px 6px; min-width: 0; max-width: 100%; color: inherit; background: white; border: 1px solid var(--rule); }
 .figure-subtitle { flex: 1 0 100%; color: var(--muted); font-size: 14px; margin: 0; }
-.controls { gap: 5px 20px; margin-bottom: 5px; }
-.controls label { max-width: 100%; }
-.controls .target-options label { gap: 5px; }
-.controls select { min-width: 0; max-width: 100%; color: inherit; background: white; border: 1px solid var(--rule); }
 .radius-control { display: flex; gap: 8px; align-items: center; width: 100%; }
-.radius-control input[type=range] { flex: 1 1 0; min-width: 0; max-width: 340px; margin: 0; }
-.radius-control output { font-weight: 600; }
+.radius-control input { flex: 1 1 0; min-width: 0; max-width: 340px; margin: 0; accent-color: var(--data); }
+.radius-control output { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.5em; }
+
 #chart { display: block; width: 100%; height: auto; }
-#chart .point-label { font-weight: 650; fill: #006699; }
-#chart .series-label { font-size: 12px; }
-#comparison-settings { margin-top: 6px; }
+#chart text { font-size: 12px; fill: #333; }
+#chart .point-label { font-weight: 650; fill: var(--data); }
+figcaption { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 8px; }
+figcaption p { margin: 0 0 5px; }
+#figure-readout { color: var(--ink); }
 #comparison-settings summary { width: fit-content; color: var(--link); cursor: pointer; }
 #comparison-settings label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
-#comparison-settings select { max-width: 100%; }
-.equation { overflow-x: auto; margin: 0 0 16px; padding: 5px 0; }
-.equation math { font-size: 18px; }
-.radicand { border-top: 1px solid currentColor; padding-top: 1px; }
-.table-scroll { overflow-x: auto; margin-bottom: 16px; }
-.table-scroll table { margin-bottom: 0; width: 100%; }
-td { white-space: nowrap; }
-tbody th { font-weight: 500; }
-tbody tr:last-child th { border-bottom: 1.5px solid var(--ink); }
-abbr[title] { text-decoration: underline dotted; }
-.source-values { display: grid; grid-template-columns: max-content max-content; gap: 3px 26px; margin: 0 0 16px; font-size: 15px; }
-.source-values dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
 @media (max-width: 600px) {
-  main { padding-top: 18px; }
-  .topbar div { flex-wrap: wrap; gap: 4px 16px; }
-  .topbar .name { width: 100%; }
   .controls { column-gap: 12px; }
   .figure-heading { flex-direction: column; }
   .figure-title { font-size: 20px; }
-  #chart .series-label { font-size: 11px; }
-  .source-values { grid-template-columns: minmax(0, max-content) max-content; gap: 3px 10px; }
 }
 @media (max-width: 360px) {
-  .topbar div { column-gap: 10px; }
   .controls > label[for=direction] { flex-wrap: wrap; gap: 3px 8px; }
 }

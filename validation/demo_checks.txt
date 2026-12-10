@@ -1,7 +1,0 @@
-Static explorer parity checks passed.
-3030 target, direction, radius and interval-method rows matched the R analysis.
-180 simulation rows matched coverage, Monte Carlo errors, seed and replications.
-Published CCHS margins and ACS replicate-overlap values matched their validation tables.
-Full-affine widths, covariance misspecification and ACS partial-partition summaries matched their validation tables.
-Metro overlap, gains under alternative priors and inputs, and both replicate splits matched their validation tables.
-The page selects precomputed model output. It does not fit a separate estimator in the browser.

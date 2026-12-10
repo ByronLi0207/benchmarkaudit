@@ -16,9 +16,9 @@ endif
 
 .DEFAULT_GOAL := all
 .NOTPARALLEL:
-.PHONY: all runtime test validation verify-demo demo-report figures package check install archive-check browser-check release-check
+.PHONY: all runtime test validation verify-demo figures package check install archive-check browser-check
 
-all: runtime test validation demo-report figures verify-demo
+all: runtime test validation figures verify-demo
 
 runtime:
 	@$(R_SCRIPT) --vanilla -e 'stopifnot(as.character(getRversion()) == sub("^R=", "", readLines("runtime.lock")[1]))'
@@ -32,9 +32,6 @@ validation: runtime
 
 verify-demo:
 	$(NODE) tools/verify-demo.cjs
-
-demo-report:
-	$(NODE) tools/verify-demo.cjs --write-report
 
 figures:
 	@mkdir -p .build/matplotlib
@@ -56,6 +53,3 @@ archive-check:
 
 browser-check:
 	$(NODE) tools/test-chart.cjs
-
-release-check: runtime
-	$(R_SCRIPT) --vanilla tools/check-release.R

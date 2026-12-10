@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Coverage and variance gain when a published survey benchmark shares sampling errors with regional estimates.">
+  <meta name="description" content="Explore how shared survey sampling errors affect interval coverage and variance gain.">
   <title>Benchmark Overlap Audit</title>
   <link rel="stylesheet" href="article.css">
   <link rel="stylesheet" href="style.css">
@@ -11,31 +11,20 @@
   <script src="audit.js" defer></script>
 </head>
 <body>
-  <nav class="topbar" aria-label="Page contents">
-    <div>
-      <a class="name" href="#top">Benchmark Overlap Audit</a>
-      <a href="#method">Model</a>
-      <a href="#validation">Checks</a>
-      <a href="#install">Install in R</a>
-      <a href="#references">References</a>
-    </div>
-  </nav>
-  <main id="top">
-    <h1>Benchmark overlap in small-area estimation</h1>
-    <p class="byline">ByronLi0207 · version 0.1.0 · <time datetime="2026-12-02">2 December 2026</time> · <a href="#cite-this-work">Cite this work</a></p>
-    <p class="lede">A survey total can share sampling errors with its regional estimates.</p>
-    <p class="lede" id="intro-finding" hidden>The example starts with nominal <span id="intro-nominal"></span> intervals for British Columbia’s provincial total at overlap <i>r</i> = <span id="intro-radius"></span> in the synthetic <span id="intro-direction"></span>.</p>
+  <main>
+    <h1>Benchmark Overlap Audit</h1>
+    <p>A survey total can share sampling errors with its regions. Synthetic scenarios for British Columbia show how that overlap affects coverage and variance reduction.</p>
 
-    <p id="loading" role="status">Loading the scenario data…</p>
-    <noscript><p>JavaScript is needed to select the local scenario results.</p></noscript>
+    <p id="loading" role="status">Loading scenario data…</p>
+    <noscript><p>Enable JavaScript to explore the precomputed scenarios.</p></noscript>
 
     <figure class="wide" id="explorer" hidden>
       <div class="figure-heading">
-        <h2 class="figure-title" id="coverage-title"></h2>
-        <span class="metric-options" role="group" aria-label="Chart measure">
+        <h2 class="figure-title" id="chart-title">Interval coverage</h2>
+        <div class="metric-options" role="group" aria-label="Chart measure">
           <label for="show-coverage"><input id="show-coverage" type="radio" name="metric" checked> Coverage</label>
           <label for="show-gain"><input id="show-gain" type="radio" name="metric"> Variance gain</label>
-        </span>
+        </div>
       </div>
       <div class="controls" role="group" aria-label="Scenario controls">
         <div id="target-options" class="target-options" role="group" aria-label="Target"></div>
@@ -47,12 +36,13 @@
           <output id="radius-value" for="radius"></output>
         </div>
       </div>
-      <svg id="chart" viewBox="0 0 920 340" role="img" aria-labelledby="coverage-title chart-description">
+      <svg id="chart" viewBox="0 0 920 340" role="img" aria-labelledby="chart-title" aria-describedby="chart-description">
         <desc id="chart-description"></desc>
       </svg>
-      <p class="readout" id="gain-result" hidden>Independence claims <strong id="claim"></strong> variance reduction. With known covariance, the reduction is <span id="selected-gain"></span> in the selected direction and at least <strong id="floor"></strong> over the budget.</p>
       <figcaption>
-        Figure 1. <span id="figure-caption"></span> <span id="radius-note"><i>r</i>² = <strong id="radius-square"></strong>, the maximum explainable share of benchmark sampling-error variance.</span> <a href="data.js">Generated scenario data</a> use scales from the Canadian Community Health Survey.
+        <p id="figure-readout"></p>
+        <p id="coverage-scope">Coverage averages over the Gaussian prior and sampling errors with the regional sampling covariance and benchmark standard error held fixed.</p>
+        <p id="radius-note">At this setting, <i>r</i>² = <strong id="radius-square"></strong> is the maximum share of benchmark sampling-error variance that regional errors can explain.</p>
         <details id="comparison-settings">
           <summary>Compare directions</summary>
           <label for="comparison">Comparison curve <select id="comparison"></select></label>
@@ -60,131 +50,26 @@
       </figcaption>
     </figure>
 
-    <section aria-labelledby="method">
-      <h2 id="method">Benchmark model</h2>
-      <p>Let the regional parameters have prior <i>θ</i> ∼ N(<i>μ</i>, <i>T</i>). We observe <i>y</i> = <i>θ</i> + <i>e</i> and a scalar benchmark <i>b</i> = <i>w</i><sup>⊤</sup><i>θ</i> + <i>e</i><sub>b</sub>. The joint sampling error is centered Gaussian and independent of <i>θ</i>, with regional covariance <i>D</i>, benchmark variance <i>s</i>², and cross-covariance <i>c</i>. Assume <i>T</i> and <i>D</i> are positive definite and <i>s</i> &gt; 0. Write <i>D</i> = <i>LL</i><sup>⊤</sup> for the lower Cholesky factorization. The normalized cross-covariance <i>x</i> and the feasible overlap budget are</p>
-      <div class="equation">
-        <math display="block" aria-label="x equals L inverse times c divided by s, and the Euclidean norm of x is at most r, which is at most one.">
-          <mi>x</mi><mo>=</mo><mfrac><mrow><msup><mi>L</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>c</mi></mrow><mi>s</mi></mfrac>
-          <mo>,</mo><mspace width="1em"/><mo>‖</mo><mi>x</mi><mo>‖</mo><mo>≤</mo><mi>r</mi><mo>≤</mo><mn>1</mn><mo>.</mo>
-        </math>
-      </div>
-      <p>The Schur complement of <i>D</i> is <i>s</i>²(1 − ‖<i>x</i>‖²). Thus ‖<i>x</i>‖² is the fraction of benchmark sampling variance explained by the best linear prediction from the regional sampling errors. Define the regional posterior by the shrinkage matrix <i>A</i>, mean <i>m</i>, and covariance <i>V</i>.</p>
-      <div class="equation">
-        <math display="block" aria-label="A equals T times the inverse of T plus D, m equals mu plus A times y minus mu, and V equals A D.">
-          <mi>A</mi><mo>=</mo><mi>T</mi><msup><mrow><mo>(</mo><mi>T</mi><mo>+</mo><mi>D</mi><mo>)</mo></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>,</mo><mspace width=".7em"/>
-          <mi>m</mi><mo>=</mo><mi>μ</mi><mo>+</mo><mi>A</mi><mo>(</mo><mi>y</mi><mo>−</mo><mi>μ</mi><mo>)</mo><mo>,</mo><mspace width=".7em"/>
-          <mi>V</mi><mo>=</mo><mi>A</mi><mi>D</mi><mo>.</mo>
-        </math>
-      </div>
-      <h3>Gain when the covariance is known</h3>
-      <p id="sampling-projection">The linear projection of the benchmark sampling error <i>e</i><sub>b</sub> onto the regional sampling errors <i>e</i> is <i>c</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>e</i>. Subtract the corresponding linear combination of the observed regional estimates to form <i>z</i> = <i>b</i> − <i>c</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>y</i>. This observation has loading <i>h</i> = <i>w</i> − <i>D</i><sup>−1</sup><i>c</i> and residual sampling error variance <i>s</i>²(1 − ‖<i>x</i>‖²). Its conditional variance given <i>y</i> is <i>J</i> = <i>h</i><sup>⊤</sup><i>Vh</i> + <i>s</i>²(1 − ‖<i>x</i>‖²). When <i>J</i> &gt; 0 the update adds <i>Vh</i>(<i>z</i> − <i>h</i><sup>⊤</sup><i>m</i>)/<i>J</i> to the mean and subtracts <i>Vhh</i><sup>⊤</sup><i>V</i>/<i>J</i> from the covariance. For target <i>t</i><sup>⊤</sup><i>θ</i>, the gain <i>g</i> is the fraction of the regional posterior variance saved.</p>
-      <div class="equation">
-        <math display="block" aria-label="The variance gain g of x equals the square of t transpose V h divided by t transpose V t times J.">
-          <mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>
-          <mfrac><msup><mrow><mo>(</mo><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>h</mi><mo>)</mo></mrow><mn>2</mn></msup>
-          <mrow><mo>(</mo><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>t</mi><mo>)</mo><mi>J</mi></mrow></mfrac><mo>.</mo>
-        </math>
-      </div>
-      <p>Put <i>ℓ</i> = <i>L</i><sup>−1</sup><i>Vt</i>. At zero gain, <i>ℓ</i><sup>⊤</sup><i>x</i> = <i>t</i><sup>⊤</sup><i>Vw</i>/<i>s</i>. Projecting the origin onto this hyperplane gives the witness and the smallest possible radius. Zero gain is feasible only when the budget reaches this radius.</p>
-      <div class="equation">
-        <math display="block" aria-label="The zero-gain witness x star is t transpose V w divided by s times ell transpose ell, multiplied by ell. Its radius r star is the absolute value of t transpose V w divided by s times the norm of ell.">
-          <msub><mi>x</mi><mo>∗</mo></msub><mo>=</mo>
-          <mfrac><mrow><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>w</mi></mrow>
-          <mrow><mi>s</mi><msup><mi>ℓ</mi><mo>⊤</mo></msup><mi>ℓ</mi></mrow></mfrac><mi>ℓ</mi><mo>,</mo><mspace width="1em"/>
-          <msub><mi>r</mi><mo>∗</mo></msub><mo>=</mo>
-          <mfrac><mrow><mo>|</mo><msup><mi>t</mi><mo>⊤</mo></msup><mi>V</mi><mi>w</mi><mo>|</mo></mrow>
-          <mrow><mi>s</mi><mo>‖</mo><mi>ℓ</mi><mo>‖</mo></mrow></mfrac><mo>.</mo>
-        </math>
-      </div>
-      <p>Below that radius, the gain floor is computed by searching for the trial gain <i>k</i> at which the minimum of (<i>t</i><sup>⊤</sup><i>Vh</i>)² − <i>k</i>(<i>t</i><sup>⊤</sup><i>Vt</i>)<i>J</i> over ‖<i>x</i>‖ ≤ <i>r</i> equals zero. This is a convex quadratic minimization for nonnegative <i>k</i>, since <i>V</i> ≺ <i>D</i> makes <i>J</i> concave in <i>x</i>. At the unit boundary, <i>h</i> ≠ 0 gives a noiseless linear observation. If <i>h</i> = 0 there, then <i>b</i> = <i>w</i><sup>⊤</sup><i>y</i> almost surely, so the benchmark repeats the weighted regional estimate and supplies zero additional gain.</p>
-      <h3>Interval when only the budget is known</h3>
-      <p>Choose a single benchmark weight <i>λ</i> and center the interval at <i>t</i><sup>⊤</sup><i>m</i> + <i>λ</i>(<i>b</i> − <i>w</i><sup>⊤</sup><i>m</i>). Set <i>a</i> = <i>t</i> − <i>λw</i>. Maximizing the error variance over the covariance ball gives</p>
-      <div class="equation">
-        <math display="block" aria-label="Worst-case variance U sub r of lambda equals a transpose V a plus lambda squared s squared plus two times absolute lambda times s times r times the norm of L transpose A transpose a.">
-          <msub><mi>U</mi><mi>r</mi></msub><mo>(</mo><mi>λ</mi><mo>)</mo><mo>=</mo><msup><mi>a</mi><mo>⊤</mo></msup><mi>V</mi><mi>a</mi>
-          <mo>+</mo><msup><mi>λ</mi><mn>2</mn></msup><msup><mi>s</mi><mn>2</mn></msup>
-          <mo>+</mo><mn>2</mn><mo>|</mo><mi>λ</mi><mo>|</mo><mi>s</mi><mi>r</mi><mo>‖</mo>
-          <msup><mi>L</mi><mo>⊤</mo></msup><msup><mi>A</mi><mo>⊤</mo></msup><mi>a</mi><mo>‖</mo><mo>.</mo>
-        </math>
-      </div>
-      <p>The chosen weight minimizes <i>U</i><sub><i>r</i></sub>. For nominal level 1 − <i>δ</i>, use half width Φ<sup>−1</sup>(1 − <i>δ</i>/2)√<span class="radicand"><i>U</i><sub><i>r</i></sub>(<i>λ</i>)</span>. Under the stated prior and Gaussian sampling model, the prediction error is centered normal at every feasible covariance and its variance is bounded by <i>U</i><sub><i>r</i></sub>. This gives prior-predictive coverage of at least the nominal level across the budget.</p>
-    </section>
-
-    <section aria-labelledby="validation">
-      <h2 id="validation">Coverage and variance checks</h2>
-      <p>The reference calculation uses block Gaussian conditioning and checks the optimization against its returned covariance witness. The simulation averages over latent targets and sampling errors. Within an anchor scenario, all methods use the same draws. <span id="validation-results"></span></p>
-      <div id="intervals" hidden>
-        <h3>Coverage and width at the selected overlap</h3>
-        <p id="coverage-note"></p>
-        <div class="table-scroll">
-          <table>
-            <caption>Table 1. Intervals for <span id="target-caption"></span> at <i>r</i> = <span id="interval-radius"></span>.</caption>
-            <thead><tr>
-              <th scope="col">Method</th><th scope="col">Analytic</th><th scope="col">Simulated</th>
-              <th scope="col"><abbr title="Monte Carlo standard error">MCSE</abbr></th><th scope="col">Width, people</th>
-            </tr></thead>
-            <tbody id="interval-table"></tbody>
-          </table>
-        </div>
-        <p id="robust-readout"></p>
-        <p id="guarantee-note"></p>
-      </div>
-      <h3>Changing the regional weights</h3>
-      <p id="affine-review"></p>
-      <h3 id="survey-data">Published counts and matched replicates</h3>
-      <p id="cchs-context"></p>
-      <dl class="source-values" id="cchs-values" hidden>
-        <dt>Provincial count</dt><dd id="cchs-benchmark"></dd>
-        <dt>Sum of regional counts</dt><dd id="cchs-sum"></dd>
-        <dt>Absolute gap</dt><dd id="cchs-gap"></dd>
-      </dl>
-      <p id="cchs-note"></p>
-      <p>When both levels count the same event on an exhaustive partition with common replicate weights, the unrounded regional counts sum to the total in every replicate and give overlap <i>r</i> = 1. The published Canadian margins alone cannot establish that replicate relationship.</p>
-      <div id="acs-card" hidden>
-        <h3 id="acs-title"></h3>
-        <p id="acs-context"></p>
-        <dl class="source-values" id="acs-values"></dl>
-        <p id="acs-note"></p>
-        <p>The state’s rate is recovered in every replicate by summing the county numerators and denominators before taking their ratio. The near-duplicate rate overlap above comes from linear aggregation with shares held fixed at their published values.</p>
-        <p id="partial-partition-review"></p>
-        <p id="metro-overlap-review" hidden></p>
-        <p id="acs-source"></p>
-      </div>
-    </section>
-
-    <section aria-labelledby="limitations">
-      <h2 id="limitations">Limitations</h2>
-      <p>The Canadian release gives marginal intervals, so the analysis approximates the marginal error scales and varies unobserved cross-covariances. Agreement within rounding cannot establish an overlap parameter. The U.S. estimates use released joint replicates as plug-in covariance inputs. For rates, the aggregation weights depend on the denominators. The example freezes them at their published shares.</p>
-      <p>The guarantee averages over a fixed Gaussian prior and valid sampling covariance. For fixed atypical truths, prior shrinkage can bias the interval center. The method handles one scalar benchmark and takes prior parameters and error scales as inputs.</p>
-      <p id="fixed-truth-stress" hidden></p>
-      <p id="covariance-stress-review"></p>
-    </section>
-
-    <section aria-labelledby="reproduce">
-      <h2 id="reproduce">Install and reproduce</h2>
-      <h3 id="install">Install the R package</h3>
-      <p>Run this command from a local checkout or an extracted source archive of the repository.</p>
-      <pre><code id="install-command">make install</code></pre>
-      <p>Load the package in R with <code>library(benchmarkaudit, lib.loc = ".build/library")</code> from the repository root.</p>
-      <h3>Rebuild the figures and tables</h3>
-      <p>From the repository root, run the command below with the versions recorded in <code>runtime.lock</code>. The command regenerates the results from the frozen public extracts and checks the displayed scenario values against the analysis. Open <code>docs/index.html</code> in a browser.</p>
-      <pre><code>make all</code></pre>
-      <p>The browser selects rows from the <a href="data.js">generated scenario data</a>. The full derivation and validation tables are in the repository under <code>paper/</code> and <code>validation/</code>.</p>
+    <section aria-labelledby="install">
+      <h2 id="install">Run in R</h2>
+      <p>From a <a href="https://github.com/ByronLi0207/benchmarkaudit">source checkout</a>, run this example to compute a prior-predictive interval for the provincial total in thousands of people.</p>
+      <pre><code>make install
+Rscript --vanilla - &lt;&lt;'RS'
+library(benchmarkaudit, lib.loc = ".build/library")
+x &lt;- cchs_example()
+fit &lt;- fit_local(x$y, x$prior_mean, x$prior_cov, x$D)
+interval &lt;- robust_interval(fit, x$z, x$w, x$s,
+                            x$targets$total$vector, radius = 0.95)
+print(round(unlist(interval[c("lower", "upper", "benchmark_weight")]), 2))
+RS</code></pre>
     </section>
 
     <section aria-labelledby="references">
-      <h2 id="references">References</h2>
-      <p id="cite-this-work">ByronLi0207 (2026). <cite>Benchmark Overlap Audit</cite> (version 0.1.0) [Computer software]. Run <code>citation("benchmarkaudit", lib.loc = ".build/library")</code> from the repository root for the R citation.</p>
-      <ul>
-        <li><a href="https://doi.org/10.1198/016214506000000591">State-space benchmarking with correlated survey errors</a></li>
-        <li><a href="https://arxiv.org/abs/2203.12195">Bayesian small-area models with uncertain benchmarks</a></li>
-        <li><a href="https://ieeexplore.ieee.org/document/7302577/">Linear estimation fusion with bounded cross-covariance</a></li>
-        <li><a href="https://doi.org/10.1093/jssam/smaf037">Direct-assisted Bayesian unit-level small-area estimation</a></li>
-      </ul>
-      <p>Adapted from Statistics Canada, <a href="https://doi.org/10.25318/1310097201-eng">Health characteristics, two-year period estimates</a>, 2023/2024. This does not constitute an endorsement by Statistics Canada of this product. U.S. estimates are from the Census Bureau’s <a href="https://www.census.gov/programs-surveys/acs/data/variance-tables.html">ACS Variance Replicate Estimate Tables</a>.</p>
+      <h2 id="references">Sources</h2>
+      <p>The <a href="data.js">precomputed scenarios</a> use published marginal error scales and synthetic cross-covariances. Adapted from Statistics Canada, <a href="https://doi.org/10.25318/1310097201-eng">Health characteristics, two-year period estimates</a>, 2023/2024. This does not constitute an endorsement by Statistics Canada of this product. <a href="https://www.statcan.gc.ca/en/terms-conditions/open-licence">Statistics Canada Open Licence</a></p>
+      <p>The <a href="https://github.com/ByronLi0207/benchmarkaudit/blob/main/docs/results.md">companion replicate analysis</a> uses the U.S. Census Bureau's <a href="https://www.census.gov/programs-surveys/acs/data/variance-tables.html">ACS Variance Replicate Estimate Tables</a>. <a href="https://www.census.gov/about/policies/citation.html">Census Bureau public-use statement</a></p>
+      <p><a href="https://github.com/ByronLi0207/benchmarkaudit/blob/main/paper/method.md">Method and references</a></p>
     </section>
-    <footer>ByronLi0207 · Benchmark Overlap Audit · MIT license</footer>
   </main>
 </body>
 </html>
