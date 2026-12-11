@@ -25,6 +25,11 @@ remotes::install_url("https://github.com/ByronLi0207/benchmarkaudit/archive/refs
 This example checks a published count for British Columbia. The CSV contains
 regional estimates and approximate standard errors in people.
 
+The overlap bound `radius` ranges from 0 to 1. It limits how much sampling
+error the regional estimates can share with the published total. Its square is
+the largest share of the total's sampling variance that the regional errors
+could explain.
+
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
@@ -49,7 +54,8 @@ Adopted         2667879 2771521 103641.2
 With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
 ```
 
-With marginal standard errors alone, use `radius = 1` for the full-range comparison.
+If you only have a standard error for each estimate, use `radius = 1` to allow
+the full range of overlap. A smaller bound needs evidence from the survey design.
 
 ## More commands
 
@@ -70,7 +76,7 @@ See the [release export](docs/results.md#prepare-a-monthly-table-for-publication
 
 ## Tests
 
-[Run the package tests, check the chart, or reproduce the study](docs/results.md#run-the-package-tests).
+[Run the package tests, check the chart, or reproduce the study](validation/README.md#run-the-package-tests).
 
 The package uses the [MIT license](LICENSE). The examples use Statistics Canada's
 *Health characteristics, two-year period estimates*, table 13-10-0972-01, under the

@@ -3,7 +3,6 @@
 [Install the package](../README.md#install) before running the R examples.
 
 Report package bugs through the [GitHub issue tracker](https://github.com/ByronLi0207/benchmarkaudit/issues).
-The default maintainer address in the R package metadata is an installation placeholder.
 
 ## Download the example CSV
 
@@ -22,8 +21,9 @@ East Kootenay,"48,600",1989.83
 
 ## Compare two overlap bounds
 
-Use the [downloaded CSV](#download-the-example-csv) to compare two
-[overlap bounds](#choosing-an-overlap-bound).
+The overlap bound `radius` limits how much sampling error the regional estimates
+can share with the published total. Use the [downloaded CSV](#download-the-example-csv)
+to compare two [overlap bounds](#choosing-an-overlap-bound).
 
 ```sh
 Rscript --vanilla -e '
@@ -372,32 +372,41 @@ benchmark's sampling variance that the regional sampling errors could explain.
 With marginal standard errors alone, use 1 as the full-range comparison.
 A smaller bound needs evidence about how the estimates were produced.
 
-With aligned survey replicates, estimate the joint sampling covariance and use
-the estimated overlap as a reference point for sensitivity analysis. Sampling
-uncertainty means the estimate itself is insufficient as an upper bound. If
-the regional covariance is rank deficient and you use regularization, use the
+Match the regional estimates and the published total by survey replicate. Use
+`replicate_covariance()` to estimate how their sampling errors vary together.
+Then calculate the overlap as shown in the [replicate example](#check-overlap-with-survey-replicates).
+Use that estimate as a starting point for comparing bounds. Sampling error can
+make the estimated overlap smaller than the true overlap.
+
+If the regional covariance is rank deficient and you use regularization, use the
 regional block, benchmark cross-covariance and benchmark variance from the same
 joint matrix. Shrinkage changes the assumed overlap and can change an exact
-additivity relationship. [Replicate covariance help](../man/replicate_covariance.Rd) · [Rank-deficiency experiment](../validation/review_rank_deficiency.csv)
+additivity relationship. See the [replicate covariance help](../man/replicate_covariance.Rd)
+and the [rank-deficiency experiment](../validation/review_rank_deficiency.csv).
 
 ## How much narrower is the interval?
 
 In the [CSV example](#compare-two-overlap-bounds), setting
 `radius = 0.6` gives an interval about 103,641 people wide, 10.54% narrower
 than the direct sum. At `radius = 1` the benchmark gets zero weight and the
-width returns to about 115,849 people. The variance reduction bound applies to
-updates that know the covariance. The published provincial count
-and the sum of the regional counts differ by only 200 people, within rounding
-tolerance. For an exhaustive partition with common replicate weights, the
-unrounded counts would add in every replicate. The public Canadian margins
-supply approximate standard errors and leave this relationship unobserved.
-[Published counts](../validation/published_margins.csv) · [Statistics Canada table](https://doi.org/10.25318/1310097201-eng)
+width returns to about 115,849 people. The reported lower bound on variance
+reduction applies when you combine the estimates using their true sampling
+covariance.
+
+The published provincial count and the sum of the regional counts differ by
+200 people, which is within rounding tolerance. If the regions cover the
+province exactly once and use the same replicate weights, the unrounded regional
+counts add up to the unrounded provincial count in every replicate. You can use
+the public Canadian table to approximate standard errors. It gives no replicate
+counts to check the sum.
+[Published counts](../validation/published_margins.csv) and [Statistics Canada table](https://doi.org/10.25318/1310097201-eng)
 
 The prior-based sensitivity study uses synthetic sampling overlap at the same
-survey scales. At `radius = 0.20` the budget-only interval for the total is
-21.40% narrower than the regional model interval. At `radius = 0.95` it is
-0.68% narrower. These width changes depend on the prior and sampling model.
-[Width sensitivity table](../validation/sensitivity.csv) · [Sensitivity figure](../validation/sensitivity.png)
+survey scales. The demo's “budget-only” interval allows any overlap up to the
+chosen radius. At `radius = 0.20`, this interval for the total is 21.40% narrower
+than the regional model interval. At `radius = 0.95` it is 0.68% narrower. These
+width changes depend on the prior and sampling model.
+[Width sensitivity table](../validation/sensitivity.csv) and [Sensitivity figure](../validation/sensitivity.png)
 
 ## When the calculation can fail
 
@@ -418,7 +427,7 @@ handles one noisy linear benchmark and treats the supplied error scales as
 known.
 
 Rates with varying denominator shares may require a model for the weights.
-[Derivations and study details](../paper/method.md) · [Validation files](../validation/README.md)
+[Derivations and study details](../paper/method.md) and [Validation files](../validation/README.md)
 
 ## Get the source
 
@@ -447,24 +456,7 @@ For nominal 95% intervals, coverage is 84.30% under independence, 95.00% with kn
 
 ## Run the package tests
 
-From the [local checkout](#get-the-source), run the tests and R package checks
-with `make`, `uv` and R 4.5.2. The tests use the Python version in `runtime.lock`.
-Install `stringi` first if it is missing.
+<a name="check-the-chart"></a>
+<a name="recompute-the-study"></a>
 
-```sh
-Rscript --vanilla -e 'if (!requireNamespace("stringi", quietly = TRUE)) install.packages("stringi", repos = "https://cloud.r-project.org")'
-make test check
-```
-
-### Check the chart
-
-From the checkout, run `make verify-demo` with Node.js 22 or later to compare
-the chart data with the validation tables. With Chrome also installed, run
-`make browser-check` to check the layout.
-
-### Recompute the study
-
-From the checkout, run `make validation` with R 4.5.2 to regenerate the
-tables and chart data. Run `make figures` with `uv` to redraw the sensitivity
-figure from those tables. Run `make all` to test, rebuild and verify the study.
-[Validation outputs](../validation/README.md)
+Run `make test` from a [local checkout](#get-the-source). For chart checks and study reproduction, see the [maintainer instructions](../validation/README.md#check-the-chart).

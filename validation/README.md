@@ -1,6 +1,6 @@
 # Reproduction and validation outputs
 
-Use the [guide](../docs/results.md#run-the-package-tests) to run tests, check the chart, and reproduce the study. The reference environment is recorded in [runtime.lock](../runtime.lock), and the proper Gaussian prior and sensitivity inputs are defined in [the analysis](../analysis/).
+See the [commands below](#run-the-package-tests) to run tests, check the chart, and reproduce the study. The reference environment is recorded in [runtime.lock](../runtime.lock), and the proper Gaussian prior and sensitivity inputs are defined in [the analysis](../analysis/).
 
 | Output | Contents |
 | --- | --- |
@@ -30,4 +30,28 @@ whitened direction components, and covariance witnesses in `validation/`.
 
 At each simulated scenario the same latent draws and sampling-innovation draws are reused across methods. They are also reused between scenarios to make comparisons less noisy. The simulation results at separate radii are therefore dependent. Near the coverage endpoints, a zero binomial plug-in MCSE can arise from all simulated observations covering or all missing. Analytic coverage remains available for reference.
 
-The budget-only bound is conditional on the specified covariance family and prior-predictive model. It addresses uncertainty about the cross-covariance at fixed marginal input parameters. The selected-area stress experiment shows how prior mismatch can affect fixed-truth coverage. [Method and assumptions](../paper/method.md) · [Source and attribution](../inst/extdata/README.md)
+The budget-only bound is conditional on the specified covariance family and prior-predictive model. It addresses uncertainty about the cross-covariance at fixed marginal input parameters. The selected-area stress experiment shows how prior mismatch can affect fixed-truth coverage. [Method and assumptions](../paper/method.md) and [Source and attribution](../inst/extdata/README.md)
+
+## Run the package tests
+
+From the [local checkout](../docs/results.md#get-the-source), run the tests and R package checks
+with `make`, `uv` and R 4.5.2. The tests use the Python version in `runtime.lock`.
+Install `stringi` first if it is missing.
+
+```sh
+Rscript --vanilla -e 'if (!requireNamespace("stringi", quietly = TRUE)) install.packages("stringi", repos = "https://cloud.r-project.org")'
+make test check
+```
+
+### Check the chart
+
+From the checkout, run `make verify-demo` with Node.js 22 or later to compare
+the chart data with the validation tables. With Chrome also installed, run
+`make browser-check` to check the layout.
+
+### Recompute the study
+
+From the checkout, run `make validation` with R 4.5.2 to regenerate the
+tables and chart data. Run `make figures` with `uv` to redraw the sensitivity
+figure from those tables. Run `make all` to test, rebuild and verify the study.
+[Validation outputs](#reproduction-and-validation-outputs)
