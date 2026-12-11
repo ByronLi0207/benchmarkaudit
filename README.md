@@ -30,31 +30,28 @@ The provincial and regional counts come from the same survey sample. Use
 `radius = 1` for this release. The audit selects the direct total and keeps its
 interval width. [Release example](docs/results.md#compare-two-overlap-bounds)
 
-The run below illustrates a hypothetical tighter bound. A bound below 1 needs
-survey design evidence.
-
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
 path <- tempfile(fileext = ".csv")
 download.file("https://raw.githubusercontent.com/ByronLi0207/benchmarkaudit/main/examples/regional-estimates.csv",
               path, quiet = TRUE)
-print(audit_table(path, 2719800, 29566.87, radius = 0.6))
+print(audit_table(path, 2719800, 29566.87, radius = 1))
 '
 ```
 
 ```text
-At overlap radius 0.6, use a weighted total.
-The adopted interval is 10.54% narrower than the direct interval.
-Check the survey design for evidence supporting this bound (see ?replicate_covariance).
+At overlap radius 1, use the direct total.
+The adopted interval has the same width as the direct interval.
+See ?replicate_covariance to assess overlap from matched survey replicates.
 
 95% confidence intervals in input units
                   lower   upper    width
 Direct total    2661676 2777524 115848.9
 Benchmark alone 2661850 2777750 115900.0
-Adopted         2667879 2771521 103641.2
+Adopted         2661676 2777524 115848.9
 
-With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
+With known covariance, the lower bound on variance reduction is 0% of the direct variance.
 ```
 
 ## More commands

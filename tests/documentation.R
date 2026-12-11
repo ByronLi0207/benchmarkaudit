@@ -43,6 +43,28 @@ if (identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
   test_readme_states_direct_total_se_assumption()
   cat("PASS README gives the regional error assumption and the CCHS release bound\n")
 
+  test_readme_cchs_example_uses_full_overlap <- function() {
+    readme <- readLines("README.md", encoding = "UTF-8")
+    start <- match("Rscript --vanilla -e '", readme)
+    end <- which(seq_along(readme) > start & readme == "'")[1L]
+    script <- readme[(start + 1L):(end - 1L)]
+    example <- new.env()
+    example$library <- function(package) invisible(NULL)
+    example$download.file <- function(url, destfile, ...) {
+      stopifnot(file.copy("examples/regional-estimates.csv", destfile))
+      invisible(0L)
+    }
+    output <- capture.output(eval(parse(text = script), envir = example))
+    stopifnot(identical(output[1:2], c(
+      "At overlap radius 1, use the direct total.",
+      "The adopted interval has the same width as the direct interval."
+    )))
+    report <- which(seq_along(readme) > end & readme == "```text")[1L]
+    stopifnot(identical(readme[report + 1:2], output[1:2]))
+  }
+  test_readme_cchs_example_uses_full_overlap()
+  cat("PASS README example runs at full overlap and keeps the direct interval\n")
+
   test_delaware_replicate_example <- function() {
     guide <- readLines("docs/results.md")
     heading <- match("## Audit published ACS margins", guide)
