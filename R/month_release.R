@@ -1,6 +1,9 @@
 read_month_sources <- function(path, state, states_path) {
   required <- c(month_group_columns, "SOURCE")
   input <- read_audit_csv(path, required_columns = required, raw_values = TRUE, allow_empty = TRUE)
+  if ("EVIDENCE" %in% ascii_toupper(trim_audit_field(names(input$data)))) {
+    required <- c(required, "EVIDENCE")
+  }
   table <- month_columns(input, required, month_key_aliases)
   column <- sQuote(table$labels[["SOURCE"]], q = FALSE)
   keys <- month_keys(table$data[month_group_columns], input$rows, table$labels)
@@ -21,7 +24,9 @@ read_month_sources <- function(path, state, states_path) {
     audit_table_error(input$rows[invalid], column, "enter published state, model, or leave it blank")
   }
   selected <- match(state$key, key)
-  list(values = replace(values[selected], is.na(selected), ""), rows = input$rows[selected], column = column)
+  evidence <- if ("EVIDENCE" %in% required) trim_audit_field(table$data$EVIDENCE) else rep("", length(values))
+  list(values = replace(values[selected], is.na(selected), ""), rows = input$rows[selected], column = column,
+       evidence = replace(evidence[selected], is.na(selected), ""))
 }
 
 month_release <- function(report, state, sources) {
@@ -45,6 +50,11 @@ month_release <- function(report, state, sources) {
   release[["Interval upper (people)"]] <- ifelse(modeled, ceiling(report[["Interval upper"]]), NA_real_)
   release[["Confidence (%)"]] <- ifelse(published, 90, ifelse(modeled, 95, NA_real_))
   release[["Overlap radius"]] <- ifelse(modeled, state$RADIUS, NA_real_)
+  steps <- report[["Checks to complete"]]
+  steps[!nzchar(steps)] <- "Choose a source."
+  steps[published | modeled] <- ""
+  release[["Next step"]] <- steps
+  release$Evidence <- sources$evidence
   release
 }
 
@@ -81,6 +91,9 @@ month_release_markdown <- function(report, inputs) {
     notes <- c(notes, paste0("Overlap radius for model results: ", number(radius), "."))
   } else if (length(radius) > 1L) {
     table[["Overlap radius"]] <- ifelse(interval, number(report[["Overlap radius"]]), "")
+  }
+  for (column in c("Next step", "Evidence")) {
+    if (any(nzchar(report[[column]]))) table[[column]] <- report[[column]]
   }
   list(table = table, notes = notes)
 }

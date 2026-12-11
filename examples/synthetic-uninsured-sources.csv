@@ -1,0 +1,12 @@
+release_month,state_fips,measure,population,source,evidence
+2023-12,04,Uninsured,People under 65,published state,"Simulated 2023 release, table A1"
+2023-12,04,Uninsured,People under 65 at or below 138% of poverty,published state,"Simulated 2023 release, table B1"
+2023-12,35,Uninsured,People under 65,published state,"Simulated 2023 release, table A1"
+2023-12,35,Uninsured,People under 65 at or below 138% of poverty,published state,"Simulated 2023 release, table B1"
+2023-12,48,Uninsured,People under 65,published state,"Simulated 2023 release, table A1"
+2023-12,48,Uninsured,People under 65 at or below 138% of poverty,published state,"Simulated 2023 release, table B1"
+2024-12,04,Uninsured,People under 65,published state,"Simulated 2024 release, table A1"
+2024-12,04,Uninsured,People under 65 at or below 138% of poverty,published state,"Simulated 2024 release, table B1"
+2024-12,35,Uninsured,People under 65,published state,"Simulated 2024 release, table A1"
+2024-12,48,Uninsured,People under 65,published state,"Simulated 2024 release, table A1"
+2024-12,48,Uninsured,People under 65 at or below 138% of poverty,,Simulated design note D3

@@ -2,8 +2,9 @@ write_month_report <- function(report, output, csv, release_inputs = NULL) {
   temporary <- tempfile(".month-", tmpdir = dirname(output))
   on.exit(unlink(temporary))
   if (csv) {
-    report <- report[vapply(report, function(values) any(!is.na(values) & nzchar(values)),
-                            logical(1))]
+    if (is.null(release_inputs)) {
+      report <- report[vapply(report, function(values) any(!is.na(values) & nzchar(values)), logical(1))]
+    }
     quote_csv <- function(values) paste0('"', gsub('"', '""', values, fixed = TRUE), '"')
     columns <- lapply(report, function(values) {
       if (is.numeric(values)) {

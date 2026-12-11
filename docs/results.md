@@ -271,20 +271,18 @@ Wrote pub.csv
 Change the output path to `release.md` for a table to paste into a brief.
 Three rows from that output are shown below. Counts and uncertainty are in people.
 
-| Release period | State FIPS | Measure | Population | Release status | Source | People | Uncertainty |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-10 | 40 | Uninsured | People under 65 | Ready to publish | Model: weighted total | 305,688 | 95% interval 297,649 to 313,727 |
-| 2026-10 | 48 | Uninsured | People under 65 | Ready to publish | Published state | 3,530,833 | 90% margin +/- 65,000 |
-| 2026-10 | 48 | Medicaid | People under 65 | Needs review |  |  |  |
+| Release period | State FIPS | Measure | Population | Release status | Source | People | Uncertainty | Next step |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-10 | 40 | Uninsured | People under 65 | Ready to publish | Model: weighted total | 305,688 | 95% interval 297,649 to 313,727 |  |
+| 2026-10 | 48 | Uninsured | People under 65 | Ready to publish | Published state | 3,530,833 | 90% margin +/- 65,000 |  |
+| 2026-10 | 48 | Medicaid | People under 65 | Needs review |  |  |  | Use the published design variance for calibrated county estimates. Check the county error covariance. |
 
 Use the monthly input columns [above](#review-a-monthly-health-table) or
 the export names in the example. In order, `release_month`, `state_fips`,
 `county_fips` (or `state_geoid` in the state file), `measure`, `population`,
 `count_people` and `margin90_people` map to the seven common monthly columns.
-Keep the same state design fields. To see the open checks for a group marked
-`Needs review`, run the monthly review on the same two count files without
-`sources`. Match the source choices by period, state, measure and population.
-Use those same headers and add a `source` column.
+Keep the same state design fields. Match the source choices by period, state,
+measure and population. Use those same headers and add a `source` column.
 
 Enter `published state` to keep the state count and its original 90% margin
 of error. Enter `model` after the monthly review clears the open checks for
@@ -292,15 +290,53 @@ that group. Model counts are rounded to people and 95% interval bounds are
 rounded outward. A blank source or a missing source row leaves the group
 in the table with empty figures. Use separate rows for separate populations.
 
-The CSV uses a UTF-8 header and keeps the original state keys. Import its key
-columns as Text in Excel to keep leading zeros and the original date spelling.
-The confidence column gives percentages. The CSV omits columns that are empty
-for every group, including the interval bounds and overlap radius when every
-group uses the published state count. The Markdown report uses state FIPS as
-the state key and puts shared settings and input names above the table. When
-all reported figures use the same confidence level, the notes give that level.
+The release CSV uses a UTF-8 header, keeps the original state keys and has the
+same columns each month. Fields such as model bounds and radius stay blank
+when they do not apply. Import the key columns as Text in Excel to keep leading
+zeros and the original date spelling. The confidence column gives percentages.
+The Markdown report uses state FIPS as the state key and puts shared settings
+and input names above the table. When all reported figures use the same
+confidence level, the notes give that level.
 If the table includes model results, the notes also give the zero county error
 covariance assumption.
+
+## Hand off review steps and evidence
+
+Add an optional `Evidence` column to the source choices CSV. Use a short
+reference, such as a release table and row, a design note or a URL. Keep each
+reference on one line and quote references with commas. The reference follows
+the group keys in the output, even when the source choice is blank. Omit the
+column or leave a cell blank when you have no reference.
+
+`Next step` lists the open model checks for a pending group. If those checks
+are clear, it says `Choose a source.` Ready groups show the selected source,
+uncertainty and any evidence reference. Their next step is blank.
+
+Run this from the root of a [local checkout](#get-the-source). The example
+counts and references are synthetic. It uses 72 county rows and 12 state rows
+for two years and two populations under age 65.
+
+```sh
+Rscript --vanilla examples/review-month.R examples/synthetic-uninsured-counties.csv examples/synthetic-uninsured-states.csv examples/synthetic-uninsured-sources.csv brief.md
+```
+
+```text
+10 of 12 groups ready to publish. 2 need review.
+Wrote brief.md
+```
+
+The Markdown notes give the units, confidence level, file names and package
+version. Three rows from the table follow.
+
+| Release period | State FIPS | Measure | Population | Release status | Source | People | Uncertainty | Next step | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2023-12 | 04 | Uninsured | People under 65 | Ready to publish | Published state | 637,645 | Margin +/- 13,450 |  | Simulated 2023 release, table A1 |
+| 2024-12 | 35 | Uninsured | People under 65 at or below 138% of poverty | Needs review |  |  |  | Choose a source. |  |
+| 2024-12 | 48 | Uninsured | People under 65 at or below 138% of poverty | Needs review |  |  |  | Check the county error covariance. | Simulated design note D3 |
+
+Use `brief.csv` as the last argument for a fixed header that includes `Next
+step`, `Evidence` and the original state GEOID. The column names and order
+stay the same even when all groups are pending.
 
 ## Use a regional model with a prior
 

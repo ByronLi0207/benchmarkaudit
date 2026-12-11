@@ -10,7 +10,8 @@ audit_month(counties, states, output, sources = NULL)
   the survey design notes.}
   \item{output}{Path for one report. Use a \file{.csv} or \file{.md} extension.}
   \item{sources}{Optional path to a UTF-8 CSV with reviewer-confirmed sources.
-  Supply the group keys and a \code{SOURCE} column to write a release table.}
+  Supply the group keys and a \code{SOURCE} column to write a release table.
+  Add an optional \code{EVIDENCE} column for a source or review reference.}
 }
 \description{
 Compare county sums with state health estimates in people. Record the model
@@ -47,8 +48,11 @@ For a release table, use one source row per group. Choose \code{published state}
 to keep the state count and its 90\% margin of error. Choose \code{model} for
 a group with no open model checks. Model counts are rounded to people and
 95\% interval bounds are rounded outward. Leave the source blank or omit a
-group to show its keys and review status with empty figures.
-CSV reports omit columns with no values. The release Markdown uses state FIPS
+group to show its keys and next step with empty figures. If model checks are
+open, the next step lists them. Otherwise, it asks the reviewer to choose a
+source. Evidence references appear for both confirmed and pending groups.
+Review CSVs omit columns with no values. Release CSVs keep a fixed set of
+columns and leave unused fields blank. The release Markdown uses state FIPS
 as the state key. The release CSV also keeps the original state GEOID.
 
 Monthly inputs also accept \code{release_month}, \code{state_fips},
@@ -61,6 +65,6 @@ group key aliases. Use a header-only source file when all groups are pending.
 Invisibly returns a data frame with one row per group in state file order.
 The review data include the original state keys, modeled results, units,
 parameters and open checks. The release data include the keys, release
-status and confirmed source, count and uncertainty.
+status, confirmed source, count, uncertainty, next step and evidence reference.
 }
 \seealso{\code{\link{audit_row}()} for review notes on a single result.}

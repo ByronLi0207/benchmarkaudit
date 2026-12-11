@@ -1,0 +1,13 @@
+release_month,state_fips,state_geoid,measure,population,count_people,margin90_people,county_calibrated,county_error_assumption,county_error_basis,radius,radius_basis
+2023-12,04,04000,Uninsured,People under 65,"637,645","13,450",yes,unknown,,1,
+2023-12,04,04000,Uninsured,People under 65 at or below 138% of poverty,"311,190","9,520",yes,unknown,,1,
+2023-12,35,35000,Uninsured,People under 65,"145,040","5,200",yes,unknown,,1,
+2023-12,35,35000,Uninsured,People under 65 at or below 138% of poverty,"71,480","3,590",yes,unknown,,1,
+2023-12,48,48000,Uninsured,People under 65,"2,465,905","33,340",yes,unknown,,1,
+2023-12,48,48000,Uninsured,People under 65 at or below 138% of poverty,"1,128,640","21,840",yes,unknown,,1,
+2024-12,04,04000,Uninsured,People under 65,"642,784","13,840",yes,unknown,,1,
+2024-12,04,04000,Uninsured,People under 65 at or below 138% of poverty,"313,515","9,710",yes,unknown,,1,
+2024-12,35,35000,Uninsured,People under 65,"150,179","5,425",yes,unknown,,1,
+2024-12,35,35000,Uninsured,People under 65 at or below 138% of poverty,"73,805","3,775",no,uncorrelated,Simulated design note D2 supports independent county errors,1,
+2024-12,48,48000,Uninsured,People under 65,"2,471,044","34,420",yes,unknown,,1,
+2024-12,48,48000,Uninsured,People under 65 at or below 138% of poverty,"1,130,965","22,360",no,unknown,,1,
