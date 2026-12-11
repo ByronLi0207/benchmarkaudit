@@ -524,12 +524,11 @@ check("correlated unit-radius witnesses round-trip through the benchmark update"
   se <- .02
   audit <- benchmark_audit(fit, weights, se, target, 1)
   interval <- robust_interval(fit, 0, weights, se, target, 1)
-  for (cross in list(audit$worst_cross_cov, interval$worst_cross_cov)) {
-    joint <- update_benchmark(fit, 0, weights, se, cross)
-    stopifnot(is.finite(joint$innovation_variance), joint$overlap <= 1)
-  }
-  joint <- update_benchmark(fit, 0, weights, se, audit$worst_cross_cov)
-  achieved <- 1 - dot(target, joint$cov %*% target) / audit$local_variance
+  audit_joint <- update_benchmark(fit, 0, weights, se, audit$worst_cross_cov)
+  interval_joint <- update_benchmark(fit, 0, weights, se, interval$worst_cross_cov)
+  stopifnot(is.finite(audit_joint$innovation_variance), audit_joint$overlap <= 1,
+            is.finite(interval_joint$innovation_variance), interval_joint$overlap <= 1)
+  achieved <- 1 - dot(target, audit_joint$cov %*% target) / audit$local_variance
   close_enough(achieved, audit$guaranteed_gain, tolerance = 1e-12)
 })
 

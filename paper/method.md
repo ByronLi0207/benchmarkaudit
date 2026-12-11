@@ -42,7 +42,7 @@ $$
 
 For $k>0$, this is a strictly convex trust-region problem. The minimizing point solves $(uu^\top+kP+\nu I)x=\alpha u-kq$, with $\nu\ge0$ and $\nu(\|x\|-r)=0$. If the unconstrained solution is outside the ball, a scalar root sets $\|x\|=r$. The norm of the solution decreases with $\nu$ to zero, as seen by diagonalizing the positive-definite matrix.
 
-Since $f_k(x)=Q(x)(g(x)-k)$, its minimum is positive below the least gain, zero at that gain and negative above it. At $k=0$ the minimum is $(|\alpha|-r\|u\|)^2>0$. At $k=g(0)$ the minimum is nonpositive because $x=0$ is feasible. Continuity gives a sign-changing bracket for bisection, or an exact root at its upper endpoint. The implementation uses bracketed scalar root solving and returns the minimizing covariance $sLx$. At $r=0$ it uses $x=0$ directly. The variance-gain floor concerns a correctly specified update at each covariance in the ball. [Frontier and witnesses](../validation/frontier.csv) · [Numerical checks](../validation/checks.txt)
+Since $f_k(x)=Q(x)(g(x)-k)$, its minimum is positive below the least gain, zero at that gain and negative above it. At $k=0$ the minimum is $(|\alpha|-r\|u\|)^2>0$. At $k=g(0)$ the minimum is nonpositive because $x=0$ is feasible. Continuity gives a sign-changing bracket for bisection, or an exact root at its upper endpoint. The implementation uses bracketed scalar root solving and returns the minimizing covariance $sLx$. At $r=0$ it uses $x=0$ directly. The variance-gain floor concerns a correctly specified update at each covariance in the ball. [Overlap frontier](../validation/frontier.csv) · [Numerical checks](../validation/checks.txt)
 
 ## An interval using the overlap budget
 

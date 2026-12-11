@@ -1,7 +1,5 @@
 # Deterministic validation tables. The explorer reads full-precision validation values.
 
-people <- function(value) format(round(value), big.mark = ",", scientific = FALSE, trim = TRUE)
-
 json_string <- function(value) encodeString(enc2utf8(value), quote = '"', na.encode = FALSE)
 json_value <- function(value) {
   if (is.null(value) || (length(value) == 1L && is.atomic(value) && is.na(value))) {

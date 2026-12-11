@@ -147,11 +147,6 @@ check_csv <- function() {
   on.exit(unlink(path))
   write_csv <- function(text) writeBin(charToRaw(enc2utf8(text)), path)
 
-  write_csv(paste0("\ufeff\r\n ArEa ,SE, Estimate,notes\r\n\r\n",
-                   '"North, district",30,"1,200","A ""quoted"" label"\r\n',
-                   'South,4e1,850,\r\n'))
-  check(audit_table(path, total, 40, radius, level), result)
-
   write_csv("area,estimate,se\r\nNorth,1200,30\r\n\r\nSouth,850")
   table_error(audit_table(path, total, 40, radius), "line 4", "column 'se'")
   write_csv("\ufeff\r\narea,estimate\r\nNorth,1200\r\n")
@@ -168,7 +163,7 @@ check_csv <- function() {
   write_csv("area,estimate,se\nNorth,1200,30\nNorth,850,40\n")
   table_error(audit_table(path, total, 40, radius), "line 3", "column 'area'")
 
-  write_csv(paste0('\ufeff\r\n ArEa ,\u00a0SE\u00a0,\u202fEstimate\u202f,notes\r\n\u00a0\r\n',
+  write_csv(paste0('\ufeff\r\n ArEa ,\u00a0SE\u00a0,\u202fEstimate\u202f,notes\r\n\r\n\u00a0\r\n',
                    '"North, district",30,\u00a0"1,200"\u00a0,"Revised ""frame"""\r\n',
                    'South,4e1,850,\r\n'))
   check(audit_table(path, total, 40, radius, level), result)

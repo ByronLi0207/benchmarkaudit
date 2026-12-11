@@ -4,3 +4,7 @@
 .Rproj.user/
 .DS_Store
 __pycache__/
+/validation/acs_covariance.csv
+/validation/acs_intervals.csv
+/validation/directions.csv
+/validation/witnesses.csv

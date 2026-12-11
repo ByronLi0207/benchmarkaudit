@@ -8,13 +8,6 @@ interval_spec <- function(a, b, variance) {
   list(a = a, b = b, half_width = critical * sqrt(max(0, variance)))
 }
 
-duplicate_design <- function(data, cross) {
-  implied <- drop(data$D %*% data$w)
-  scale <- max(abs(c(implied, data$s^2)))
-  max(abs(c(cross - implied, data$s^2 - sum(implied * data$w)))) <=
-    32 * .Machine$double.eps * scale
-}
-
 block_reference <- function(data, cross, benchmark = data$z) {
   H <- rbind(diag(length(data$y)), data$w)
   S <- rbind(cbind(data$D, cross), c(cross, data$s^2))
