@@ -490,6 +490,8 @@ width changes depend on the prior and sampling model.
   The [Texas uninsured count case](case-sahie-texas.md) shows how calibration
   can produce the same total. Another worked case, the
   [UK self-employment count](case-aps-self-employed.md), keeps the national count.
+  A third, the [U.S. smart thermostat count](case-recs-smart-thermostats.md),
+  finds the national count equal to the division sum with a narrower interval.
 - A large overlap bound cannot correct a misspecified regional covariance. In
   one split-replicate fit the nominal 95% interval covered about 84.35% under
   the evaluation covariance even at `radius = 1`. [Metro split-replicate checks](../validation/review_acs_metro_calibration.csv)
