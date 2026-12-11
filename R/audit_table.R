@@ -9,8 +9,10 @@ trim_audit_field <- function(values) {
 ascii_tolower <- function(values) chartr("A-Z", "a-z", values)
 ascii_toupper <- function(values) chartr("a-z", "A-Z", values)
 
-audit_csv_fields <- function(records) {
-  pattern <- '\\G(?:\\h*"(?:[^"]|"")*"\\h*|[^",]*),'
+audit_csv_fields <- function(records, separator = ",") {
+  # A semicolon header must not contain unquoted commas.
+  separators <- if (separator == ";") ",;" else ","
+  pattern <- paste0('\\G(?:\\h*"(?:[^"]|"")*"\\h*|[^"', separators, ']*)', separator)
   regmatches(records, gregexpr(pattern, records, perl = TRUE))
 }
 
@@ -66,6 +68,16 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
   line_numbers <- which(nzchar(trim_audit_field(lines)))
   if (!length(line_numbers)) {
     audit_table_error(csv_line(1L), 1L, paste("add a CSV header with", expected))
+  }
+  header_line <- line_numbers[1L]
+  if (grepl(";", lines[header_line], fixed = TRUE)) {
+    record <- paste0(lines[header_line], ";")
+    fields <- audit_csv_fields(record, separator = ";")[[1L]]
+    if (length(fields) > 1L && sum(nchar(fields)) == nchar(record)) {
+      audit_table_error(csv_line(header_line), 1L,
+                        paste("the header uses semicolons as separators.",
+                              "Re-export as a comma-separated CSV and use a decimal point for fractions."))
+    }
   }
 
   # Consume fields in order and append a delimiter so a final empty field
@@ -191,6 +203,10 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
 
   columns <- ascii_tolower(trim_audit_field(sub("^\ufeff", "", names(input$data))))
   uncertainty <- if ("moe" %in% columns && !"se" %in% columns) "moe" else "se"
+  if (!any(columns %in% c("estimate", "se", "moe"))) {
+    stop(input$header, ": required columns are missing. Use 'estimate' for estimates and either ",
+         "'se' or 'moe' for uncertainty.", call. = FALSE)
+  }
   for (column in c("estimate", uncertainty, "area")) {
     matches <- sum(columns %in% column)
     label <- sQuote(column, q = FALSE)

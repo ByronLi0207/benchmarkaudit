@@ -1,4 +1,12 @@
 if (identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
+  test_guide_links_to_bug_reports <- function() {
+    issue_url <- read.dcf("DESCRIPTION")[1L, "BugReports"]
+    guide <- readLines("docs/results.md", encoding = "UTF-8")
+    stopifnot(any(grepl(paste0("[GitHub issue tracker](", issue_url, ")"), guide, fixed = TRUE)))
+  }
+  test_guide_links_to_bug_reports()
+  cat("PASS usage guide links to the package bug report destination\n")
+
   test_delaware_replicate_example <- function() {
     guide <- readLines("docs/results.md")
     heading <- match("## Audit published ACS margins", guide)

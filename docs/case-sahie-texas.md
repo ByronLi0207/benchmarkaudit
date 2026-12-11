@@ -66,6 +66,9 @@ Adopted         4970814 5077724 106909.2
 With known covariance, the lower bound on variance reduction is 0% of the direct variance.
 ```
 
+Here, the direct total is the sum of the county estimates. It equals the
+published state count, so the report describes the model's choice and asks
+you to check whether the county estimates were adjusted to match that count.
 The narrower county interval assumes zero county-to-county error covariance.
 Census scales county counts to the simulated state count in each model draw.
 The CSV cannot recover that joint uncertainty. Use the published state margin

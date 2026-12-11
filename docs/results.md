@@ -2,6 +2,9 @@
 
 [Install the package](../README.md#install) before running the R examples.
 
+Report package bugs through the [GitHub issue tracker](https://github.com/ByronLi0207/benchmarkaudit/issues).
+The default maintainer address in the R package metadata is an installation placeholder.
+
 ## Download the example CSV
 
 Run these commands in an empty folder. The second command shows the header and
@@ -55,8 +58,9 @@ This opens the R help page titled “Audit a Benchmark for a Regional Sum.”
 Download `regional-example.csv` with the [curl command above](#download-the-example-csv)
 and run the example in the same folder.
 
-Use a data frame or a UTF-8 CSV with one row per region. Supply `estimate` and
-either `se` or `moe`. If both are present, the package uses `se`.
+Use a data frame or a UTF-8 CSV with one row per region. Separate CSV fields
+with commas and use a decimal point for fractions. Supply `estimate` and either
+`se` or `moe`. If both are present, the package uses `se`.
 
 Use the same units, population and period for the benchmark and regions. Check
 that the regions form a partition of the total and supply a positive benchmark

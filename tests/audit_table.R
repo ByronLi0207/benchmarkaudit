@@ -188,6 +188,35 @@ check_csv <- function() {
 }
 
 check_csv()
+
+test_semicolon_csv_points_to_delimiter <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  writeLines(c("area;estimate;se", "North;1200;30"), path)
+  table_error(audit_table(path, total, 40, radius), basename(path), "line 1", "column 1",
+              "semicolon", "Re-export as a comma-separated CSV")
+
+  writeBin(charToRaw(enc2utf8('\ufeff\r\n"area";"estimate";"moe"\r\nNorth;1200;3,5\r\n')), path)
+  table_error(audit_table(path, total, 40, radius), basename(path), "line 2", "column 1",
+              "semicolon", "Re-export as a comma-separated CSV", "decimal point")
+
+  writeLines(c('area,estimate,se,notes;status,"notes;extra"',
+               'North,1200,30,published,"first; final"', 'South,850,40,,""'), path)
+  check(audit_table(path, total, 40, radius, level), result)
+}
+test_semicolon_csv_points_to_delimiter()
+cat("PASS semicolon CSV headers explain how to export comma-delimited input\n")
+
+test_missing_regional_columns_are_reported_together <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  writeLines(c("area,count,margin", "North,1200,30"), path)
+  table_error(audit_table(path, total, 40, radius), basename(path), "line 1",
+              "required columns are missing", "'estimate'", "either 'se' or 'moe'")
+}
+test_missing_regional_columns_are_reported_together()
+cat("PASS missing regional estimate and uncertainty columns are reported together\n")
+
 check(audit_table(data.frame(area = regions$area, estimate = c("\u00a0 1200\u00a0", "850"),
                              se = c("30", "\u202f40\u202f")), total, 40, radius, level), result)
 table_error(audit_table(data.frame(estimate = 1200, SE = NA), total, 40, radius),
