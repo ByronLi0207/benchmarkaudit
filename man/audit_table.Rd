@@ -5,8 +5,8 @@
 \alias{print.benchmarkaudit_table}
 \title{Audit a Benchmark for a Regional Sum}
 \usage{
-audit_table(regions, benchmark, benchmark_se, radius, level = 0.95,
-            moe_level = 0.90)
+audit_table(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
+            moe_level = 0.90, ci_level = 0.95)
 
 moe_to_se(moe, level = 0.90)
 
@@ -15,23 +15,30 @@ audit_row(x, units = NA_character_, design = NULL)
 \method{print}{benchmarkaudit_table}(x, ..., details = FALSE, design = NULL)
 }
 \arguments{
-  \item{regions}{A data frame or path to a UTF-8 CSV with columns
-  \code{estimate} and either \code{se} (standard error) or \code{moe} (margin
-  of error). If both are present, \code{se} is used. The uncertainty values
-  must be finite and nonnegative, with at least one positive value.
+  \item{regions}{A data frame or path to a UTF-8 CSV with an \code{estimate}
+  column and a supported uncertainty source. Exact \code{se} and \code{moe}
+  headers take priority over aliases, with \code{se} first. Accepted aliases
+  include \code{Point estimate}, \code{Standard error}, \code{CV},
+  \code{CV \%}, and paired \code{Low CI} and \code{High CI}.
+  Regional standard errors must be finite and nonnegative, with at least one
+  positive value.
   Optional \code{area} identifiers must be nonempty and unique after trimming
-  spaces and applying Unicode NFC. Column names are matched without case or
-  surrounding spaces. Other columns are ignored.}
+  spaces and applying Unicode NFC. \code{Region} is an alias for \code{area}.
+  Column names are matched without case or surrounding spaces. Other columns
+  are ignored.}
   \item{benchmark}{An estimate of the sum of the same regions, in the same units.}
   \item{benchmark_se}{Positive standard error of the benchmark. If given a
   benchmark margin of error, convert it with \code{moe_to_se()}.}
-  \item{radius}{An assumed bound between zero and one on sampling overlap.}
+  \item{radius}{An assumed bound between zero and one on sampling overlap.
+  The default of one allows the full range.}
   \item{level}{Central confidence level, strictly between zero and one. For
   \code{audit_table()}, this is the level of the output intervals. For
   \code{moe_to_se()}, it is the level at which the margins were calculated.}
   \item{moe_level}{Central confidence level of the regional margins of error,
   strictly between zero and one. Used when the input has a \code{moe} column
   and no \code{se} column.}
+  \item{ci_level}{Central confidence level of the input confidence limits,
+  strictly between zero and one. Used when the limits supply the uncertainty.}
   \item{moe}{Numeric vector of finite, nonnegative margins of error (half
   widths of two-sided normal intervals).}
   \item{x}{An object returned by \code{audit_table()}.}
@@ -52,14 +59,18 @@ audit_row(x, units = NA_character_, design = NULL)
 }
 \description{
 Audit the precision gain from a noisy benchmark and compute a robust interval
-for the regional sum from published estimates and standard errors or normal
-margins of error.
+for the regional sum from published estimates and uncertainties.
 }
 \details{
 To recover a standard error from a margin of error, divide by the standard
 normal quantile at probability \eqn{(1 + \mathrm{level})/2}. Published margins
 and multipliers may be rounded. For example, ACS uses 1.645 for its 90\%
 count margins, while the normal quantile is about 1.644854.
+For CVs, multiply the fractional CV by the absolute estimate. In \code{CV},
+bare values are fractions. In \code{CV \%}, bare values are percentages, and
+either column accepts a trailing percent sign. For symmetric normal confidence
+limits, divide the full width by twice the normal quantile calculated at
+\code{ci_level}. Supply one uncertainty source when using aliases.
 
 Regional sampling errors are modeled as jointly normal and uncorrelated with
 one another. The local estimate is the direct sum without shrinkage, and its
@@ -72,8 +83,10 @@ fixed true total with at least the stated probability under the sampling
 model and assumed bound. Their widths are based on the model's standard
 errors before rounding the endpoints.
 
-The default printout compares the three intervals and reports the reduction
-in width from the direct interval to the adopted interval. When the point
+The default printout names the input columns, compares the three intervals,
+and reports the reduction in width from the direct interval to the adopted
+interval. It also shows full modeled widths at radii 0, 0.25, 0.5, 0.75, and 1
+at the requested interval level. When the point
 estimates match, it asks you to check whether the regional series was already
 benchmarked. Matching point estimates alone give no information about the
 error covariance. If the totals differ

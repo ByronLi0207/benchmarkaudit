@@ -192,7 +192,127 @@ moe_to_se <- function(moe, level = 0.90) {
   se
 }
 
-audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, moe_level = 0.90) {
+regional_columns <- function(input, columns) {
+  aliases <- function(labels) {
+    spellings <- c(labels, chartr(" ", "_", labels), chartr(" ", "-", labels), make.names(labels))
+    which(columns %in% spellings)
+  }
+  single <- function(matches, field) {
+    if (length(matches) > 1L) {
+      label <- sQuote(field, q = FALSE)
+      audit_table_error(input$header, label, paste0("duplicate column; keep one ", label, " column"))
+    }
+    matches
+  }
+  preferred <- function(field, labels) {
+    matches <- which(columns == field)
+    if (!length(matches)) matches <- aliases(labels)
+    single(matches, field)
+  }
+
+  estimate <- preferred("estimate", "point estimate")
+  area <- preferred("area", "region")
+  exact <- intersect(c("se", "moe"), columns)
+  if (length(exact)) {
+    field <- exact[1L]
+    uncertainty <- stats::setNames(list(which(columns == field)), field)
+  } else {
+    lower <- aliases(c("low ci", "lower ci", "ci low", "ci lower", "lower confidence limit",
+                       "lower confidence bound"))
+    upper <- aliases(c("high ci", "upper ci", "ci high", "ci upper", "upper confidence limit",
+                       "upper confidence bound"))
+    uncertainty <- Filter(length, list(
+      se = aliases(c("standard error", "std error", "std. error")),
+      cv = aliases(c("cv", "coefficient of variation")),
+      cv_percent = aliases(c("cv %", "cv%", "cv (%)", "cv(%)", "cv percent", "cv pct",
+                             "coefficient of variation (%)")),
+      ci = if (length(lower) && length(upper)) c(lower, upper)
+    ))
+    if (length(uncertainty) > 1L) {
+      labels <- sQuote(names(input$data)[unlist(uncertainty)], q = FALSE)
+      audit_table_error(input$header, "'se'",
+                        paste0("ambiguous uncertainty columns ", paste(labels, collapse = ", "),
+                               "; supply 'se' or 'moe' to choose a source"))
+    }
+    if (!length(uncertainty) && (length(lower) || length(upper))) {
+      audit_table_error(input$header, "'CI'", "supply both lower and upper confidence limits")
+    }
+  }
+  if (!length(estimate) && !length(uncertainty)) {
+    stop(input$header, ": required columns are missing. Use 'estimate' for estimates and either ",
+         "'se' or 'moe' for uncertainty.", call. = FALSE)
+  }
+  if (!length(estimate)) {
+    audit_table_error(input$header, "'estimate'", "required column is missing; add an 'estimate' column")
+  }
+  if (!length(uncertainty)) {
+    audit_table_error(input$header, "'se'",
+                      paste("required column is missing; add an 'se' or 'moe' column,",
+                            "a CV column, or both confidence limits"))
+  }
+
+  field <- names(uncertainty)
+  selected <- if (field == "ci") {
+    c(ci_lower = single(lower, "lower CI"), ci_upper = single(upper, "upper CI"))
+  } else {
+    stats::setNames(single(uncertainty[[1L]], field), field)
+  }
+  c(area = area, estimate = estimate, selected)
+}
+
+regional_standard_errors <- function(input, selected, labels, estimates, moe_level, ci_level) {
+  field <- setdiff(names(selected), c("area", "estimate"))[1L]
+  numbers <- function(field, nonnegative = FALSE, values = input$data[[selected[[field]]]]) {
+    audit_table_numbers(values, input$rows, sQuote(labels[[field]], q = FALSE), nonnegative)
+  }
+  if (field == "ci_lower") {
+    lower <- numbers("ci_lower")
+    upper <- numbers("ci_upper")
+    invalid <- which(lower > estimates | upper < estimates)[1L]
+    if (!is.na(invalid)) {
+      audit_table_error(input$rows[invalid],
+                        paste(sQuote(labels[c("ci_lower", "ci_upper")], q = FALSE), collapse = " and "),
+                        "confidence limits must bracket the estimate")
+    }
+    errors <- ((upper - lower) / 2) / moe_cutoff(ci_level, "ci_level")
+  } else if (field %in% c("cv", "cv_percent")) {
+    values <- input$data[[selected[[field]]]]
+    if (is.factor(values)) values <- as.character(values)
+    percentage <- rep(field == "cv_percent", length(estimates))
+    if (is.character(values) && is.null(dim(values))) {
+      values <- trim_audit_field(values)
+      percentage <- percentage | grepl("%$", values)
+      values <- sub("%$", "", values)
+    }
+    cv <- numbers(field, nonnegative = TRUE, values = values)
+    invalid <- which(estimates == 0)[1L]
+    if (!is.na(invalid)) {
+      audit_table_error(input$rows[invalid], sQuote(labels[[field]], q = FALSE),
+                        "a CV requires a nonzero estimate; supply a standard error instead")
+    }
+    errors <- abs(estimates) * (cv / ifelse(percentage, 100, 1))
+  } else {
+    errors <- numbers(field, nonnegative = TRUE)
+    if (field == "moe") errors <- errors / moe_cutoff(moe_level, "moe_level")
+  }
+  invalid <- which(!is.finite(errors))[1L]
+  if (!is.na(invalid)) {
+    audit_table_error(input$rows[invalid], sQuote(labels[[field]], q = FALSE),
+                      "converted standard error is out of numeric range; rescale the input values")
+  }
+  errors
+}
+
+regional_total_fit <- function(total, se) {
+  # Without shrinkage, the total keeps its direct sampling variance.
+  variance <- matrix(se^2)
+  structure(list(mean = total, cov = variance, design_cov = variance,
+                 design_factor = matrix(se), posterior_factor = matrix(se),
+                 design_projection = matrix(1)), class = "benchmarkaudit_local")
+}
+
+audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
+                        moe_level = 0.90, ci_level = 0.95) {
   if (is.character(regions) && length(regions) == 1L && !is.na(regions)) {
     input <- read_audit_csv(regions)
   } else if (is.data.frame(regions)) {
@@ -201,34 +321,25 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
     stop("regions must be a data frame or a CSV path", call. = FALSE)
   }
 
-  columns <- ascii_tolower(trim_audit_field(sub("^\ufeff", "", names(input$data))))
-  uncertainty <- if ("moe" %in% columns && !"se" %in% columns) "moe" else "se"
-  if (!any(columns %in% c("estimate", "se", "moe"))) {
-    stop(input$header, ": required columns are missing. Use 'estimate' for estimates and either ",
-         "'se' or 'moe' for uncertainty.", call. = FALSE)
-  }
-  for (column in c("estimate", uncertainty, "area")) {
-    matches <- sum(columns %in% column)
-    label <- sQuote(column, q = FALSE)
-    if (matches > 1L) {
-      audit_table_error(input$header, label, paste0("duplicate column; keep one ", label, " column"))
-    }
-    if (matches == 0L && column != "area") {
-      detail <- if (column == "se") "add an 'se' or 'moe' column" else "add an 'estimate' column"
-      audit_table_error(input$header, label, paste0("required column is missing; ", detail))
-    }
-  }
+  headers <- trim_audit_field(sub("^\ufeff", "", names(input$data)))
+  columns <- ascii_tolower(headers)
+  selected <- regional_columns(input, columns)
+  labels <- stats::setNames(headers[selected], names(selected))
+  if (all(columns[selected] %in% c("area", "estimate", "se", "moe"))) labels[] <- names(selected)
+  uncertainty <- names(selected)[!names(selected) %in% c("area", "estimate")][1L]
+  uncertainty_column <- sQuote(labels[[uncertainty]], q = FALSE)
   if (!nrow(input$data)) {
     audit_table_error(input$header, "'estimate'", "expected at least one region")
   }
-  if ("area" %in% columns) {
-    labels <- input$data[[match("area", columns)]]
-    if (!is.atomic(labels) || !is.null(dim(labels))) {
-      audit_table_error(input$rows[1L], "'area'", "expected one identifier per region")
+  if ("area" %in% names(selected)) {
+    identifiers <- input$data[[selected[["area"]]]]
+    area_column <- sQuote(labels[["area"]], q = FALSE)
+    if (!is.atomic(identifiers) || !is.null(dim(identifiers))) {
+      audit_table_error(input$rows[1L], area_column, "expected one identifier per region")
     }
-    areas <- trim_audit_field(as.character(labels))
+    areas <- trim_audit_field(as.character(identifiers))
     area_keys <- stringi::stri_trans_nfc(areas)
-    missing <- is.na(labels) | is.na(areas) | !nzchar(areas)
+    missing <- is.na(identifiers) | is.na(areas) | !nzchar(areas)
     invalid <- which(missing | duplicated(area_keys))[1L]
     if (!is.na(invalid)) {
       detail <- "region identifier is missing; enter a nonempty, unique identifier"
@@ -237,22 +348,13 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
         detail <- paste0("duplicate region identifier ", sQuote(areas[invalid], q = FALSE),
                          "; use one row per region (first seen at ", input$rows[first], ")")
       }
-      audit_table_error(input$rows[invalid], "'area'", detail)
+      audit_table_error(input$rows[invalid], area_column, detail)
     }
   }
 
-  estimates <- audit_table_numbers(input$data[[match("estimate", columns)]], input$rows, "'estimate'")
-  uncertainty_column <- sQuote(uncertainty, q = FALSE)
-  errors <- audit_table_numbers(input$data[[match(uncertainty, columns)]], input$rows,
-                                uncertainty_column, nonnegative = TRUE)
-  if (uncertainty == "moe") {
-    errors <- errors / moe_cutoff(moe_level, "moe_level")
-    invalid <- which(!is.finite(errors))[1L]
-    if (!is.na(invalid)) {
-      audit_table_error(input$rows[invalid], uncertainty_column,
-                        "converted standard error is out of numeric range; rescale the input values")
-    }
-  }
+  estimates <- audit_table_numbers(input$data[[selected[["estimate"]]]], input$rows,
+                                   sQuote(labels[["estimate"]], q = FALSE))
+  errors <- regional_standard_errors(input, selected, labels, estimates, moe_level, ci_level)
   if (any(estimates < 0) && any(estimates > 0)) {
     # Combine large signed estimates before small terms, in a fixed order.
     # Use the same compensated arithmetic as the interval center.
@@ -274,11 +376,7 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
          call. = FALSE)
   }
 
-  # With no shrinkage, the total's local mean and variance are its direct
-  # estimate and sampling variance. The standardized design projection is 1.
-  local <- structure(list(mean = total, cov = matrix(variance), design_cov = matrix(variance),
-                          design_factor = matrix(se), posterior_factor = matrix(se),
-                          design_projection = matrix(1)), class = "benchmarkaudit_local")
+  local <- regional_total_fit(total, se)
   audit <- benchmark_audit(local, 1, benchmark_se, 1, radius)
   interval <- robust_interval(local, benchmark, 1, benchmark_se, 1, radius, level)
 
@@ -297,6 +395,8 @@ audit_table <- function(regions, benchmark, benchmark_se, radius, level = 0.95, 
   result <- structure(list(audit = audit, interval = interval, comparison = comparison,
                            radius = radius, width_reduction = (se - interval$sd) / se),
                       class = "benchmarkaudit_table")
+  attr(result, "sampling_se") <- c(se, benchmark_se)
+  attr(result, "input_columns") <- unname(labels)
   if (total == benchmark) attr(result, "totals_match") <- TRUE
 
   # The difference has its largest SE at correlation -radius.
@@ -445,6 +545,10 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE, design = NULL) {
     cat("See ?replicate_covariance to assess overlap from matched survey replicates.\n")
   }
 
+  input_columns <- attr(x, "input_columns", exact = TRUE)
+  if (!is.null(input_columns)) {
+    cat("Input columns: ", paste(sQuote(input_columns, q = FALSE), collapse = ", "), ".\n", sep = "")
+  }
   cat("\n", format(100 * x$interval$level, trim = TRUE),
       "% confidence intervals in input units\n", sep = "")
   comparison <- x$comparison
@@ -452,6 +556,18 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE, design = NULL) {
   print(comparison, ...)
   cat("\nWith known covariance, the lower bound on variance reduction is ",
       percent(x$audit$guaranteed_gain), " of the direct variance.\n", sep = "")
+
+  sampling_se <- attr(x, "sampling_se", exact = TRUE)
+  if (!is.null(sampling_se)) {
+    # Interval widths depend on the sampling errors and level alone.
+    local <- regional_total_fit(0, sampling_se[1L])
+    radii <- c(0, 0.25, 0.5, 0.75, 1)
+    widths <- vapply(radii, function(radius) {
+      2 * robust_interval(local, 0, 1, sampling_se[2L], 1, radius, x$interval$level)$half_width
+    }, numeric(1L))
+    cat("\nModeled interval width by overlap radius (input units)\n")
+    print(data.frame(radius = radii, width = widths), row.names = FALSE)
+  }
 
   if (details) {
     status <- if (x$audit$zero_gain_radius <= x$radius) "possible" else "unattainable"

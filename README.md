@@ -40,18 +40,11 @@ print(audit_table(path, 2719800, 29566.87, radius = 1))
 '
 ```
 
+The report starts with these lines.
+
 ```text
 At overlap radius 1, use the direct total.
 The adopted interval has the same width as the direct interval.
-See ?replicate_covariance to assess overlap from matched survey replicates.
-
-95% confidence intervals in input units
-                  lower   upper    width
-Direct total    2661676 2777524 115848.9
-Benchmark alone 2661850 2777750 115900.0
-Adopted         2661676 2777524 115848.9
-
-With known covariance, the lower bound on variance reduction is 0% of the direct variance.
 ```
 
 ## More commands

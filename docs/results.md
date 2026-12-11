@@ -48,7 +48,9 @@ At overlap radius 0.6, use a weighted total.
 The adopted interval is 10.54% narrower than the direct interval.
 ```
 
-See the [width comparison](#how-much-narrower-is-the-interval) for the results.
+The printed report includes modeled interval widths at radii 0, 0.25, 0.5,
+0.75, and 1 so you can compare them before choosing an overlap bound. If you
+omit `radius`, the main audit uses 1. [Run the four-region example](#prepare-a-csv-and-print-diagnostics)
 
 ```sh
 Rscript --vanilla -e '?benchmarkaudit::audit_table'
@@ -62,8 +64,49 @@ Download `regional-example.csv` with the [curl command above](#download-the-exam
 and run the example in the same folder.
 
 Use a data frame or a UTF-8 CSV with one row per region. Separate CSV fields
-with commas and use a decimal point for fractions. Supply `estimate` and either
-`se` or `moe`. If both are present, the package uses `se`.
+with commas and use a decimal point for fractions. Exact headers take priority
+over aliases such as `Region`, `Standard error`, `CV %`, and paired `Low CI`
+and `High CI` columns. A `CV %` value such as `2.5` or `2.5%` means 2.5% of the
+absolute estimate, and a bare `CV` value is a fraction. For symmetric normal
+limits, set `ci_level` to the input interval's confidence level if it differs
+from 95%. The report names the columns it used and ignores extra columns.
+
+Save this four-region export as `survey-export.csv`.
+
+```csv
+Region,Estimate,Standard error,Quality
+North,900,10,TRUE
+South,1100,20,pass
+East,1200,20,FALSE
+West,800,40,fail
+```
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+print(audit_table("survey-export.csv", 4241, 30))
+'
+```
+
+The report starts with a period and coverage warning, identifies the input
+columns, and prints the widths in input units.
+
+```text
+The totals are far apart. Check the period and coverage before choosing a total.
+The adopted interval is 40.00% narrower than the direct interval.
+See ?replicate_covariance to assess overlap from matched survey replicates.
+Input columns: 'Region', 'Estimate', 'Standard error'.
+```
+
+```text
+Modeled interval width by overlap radius (input units)
+ radius    width
+   0.00 100.8393
+   0.25 110.5941
+   0.50 116.8216
+   0.75 117.5978
+   1.00 117.5978
+```
 
 Use the same units, population and period for the benchmark and regions. Check
 that the regions form a partition of the total and supply a positive benchmark
