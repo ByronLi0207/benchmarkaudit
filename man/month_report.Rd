@@ -47,10 +47,12 @@ errors. The Markdown table shows the keys, model results and open checks.
 For a release table, use one source row per group. Choose \code{published state}
 to keep the state count and its 90\% margin of error. Choose \code{model} for
 a group with no open model checks. Model counts are rounded to people and
-95\% interval bounds are rounded outward. Leave the source blank or omit a
-group to show its keys and next step with empty figures. If model checks are
-open, the next step lists them. Otherwise, it asks the reviewer to choose a
-source. Evidence references appear for both confirmed and pending groups.
+95\% interval bounds are rounded outward. If a model interval extends below
+zero, the release table shows 0 as the lower bound and explains the adjustment
+in \code{Next step}. Leave the source blank or omit a group to show its keys
+and next step with empty figures. If model checks are open, the next step lists
+them. Otherwise, it asks the reviewer to choose a source. Evidence references
+appear for both confirmed and pending groups.
 Review CSVs omit columns with no values. Release CSVs keep a fixed set of
 columns and leave unused fields blank. The release Markdown uses state FIPS
 as the state key. The release CSV also keeps the original state GEOID.

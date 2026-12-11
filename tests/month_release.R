@@ -206,6 +206,28 @@ check_month_release <- function() {
   table <- rendered[startsWith(rendered, "|")]
   stopifnot(table[1L] == paste(table_header, "Overlap radius | Next step | Evidence |"),
             endsWith(table[4L], "| 0.6 |  |  |"), endsWith(table[6L], "| 0.8 |  |  |"))
+
+  writeLines(c(header, "2026-11,01,01001,Uninsured,Under 65,5,40",
+               "2026-11,01,01003,Uninsured,Under 65,3,40"), counties)
+  writeLines(c(state_header,
+               "2026-11,01,01000,Uninsured,Under 65,9,40,no,uncorrelated,Separate samples,1,"), states)
+  write_sources("2026-11,01,Uninsured,Under 65,model")
+  invisible(capture.output(review <- audit_month(counties, states, review_path)))
+  invisible(capture.output(audit_month(counties, states, csv, sources = sources)))
+  release <- read_release(csv)
+  adjustment <- "The model interval extends below zero. The lower bound is shown as 0 people."
+  upper <- ceiling(review[["Interval upper"]])
+  stopifnot(review[["Interval lower"]] < 0,
+            release[["Release status"]] == "Ready to publish",
+            release$People == "9",
+            "Negative model bounds are displayed as zero in release CSV" = release[["Interval lower (people)"]] == "0",
+            as.numeric(release[["Interval upper (people)"]]) == upper,
+            release[["Next step"]] == adjustment)
+
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources)))
+  rendered <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(paste(table_header, "Next step |") %in% rendered,
+            any(endsWith(rendered, paste("| Interval 0 to", upper, "|", adjustment, "|"))))
 }
 
 check_month_release()

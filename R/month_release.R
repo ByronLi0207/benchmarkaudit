@@ -46,13 +46,15 @@ month_release <- function(report, state, sources) {
   release$People <- ifelse(published, state$ESTIMATE_N, NA_real_)
   release$People[modeled] <- round(report[["Model estimate"]][modeled])
   release[["Margin of error (people)"]] <- ifelse(published, state$MOE90_N, NA_real_)
-  release[["Interval lower (people)"]] <- ifelse(modeled, floor(report[["Interval lower"]]), NA_real_)
+  lower <- floor(report[["Interval lower"]])
+  release[["Interval lower (people)"]] <- ifelse(modeled, pmax(0, lower), NA_real_)
   release[["Interval upper (people)"]] <- ifelse(modeled, ceiling(report[["Interval upper"]]), NA_real_)
   release[["Confidence (%)"]] <- ifelse(published, 90, ifelse(modeled, 95, NA_real_))
   release[["Overlap radius"]] <- ifelse(modeled, state$RADIUS, NA_real_)
   steps <- report[["Checks to complete"]]
   steps[!nzchar(steps)] <- "Choose a source."
   steps[published | modeled] <- ""
+  steps[modeled & lower < 0] <- "The model interval extends below zero. The lower bound is shown as 0 people."
   release[["Next step"]] <- steps
   release$Evidence <- sources$evidence
   release

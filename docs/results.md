@@ -291,8 +291,9 @@ measure and population. Use those same headers and add a `source` column.
 Enter `published state` to keep the state count and its original 90% margin
 of error. Enter `model` after the monthly review clears the open checks for
 that group. Model counts are rounded to people and 95% interval bounds are
-rounded outward. A blank source or a missing source row leaves the group
-in the table with empty figures. Use separate rows for separate populations.
+rounded outward. If a model interval extends below zero, the release table
+shows 0 as the lower bound. A blank source or a missing source row leaves the
+group in the table with empty figures. Use separate rows for separate populations.
 
 The release CSV uses a UTF-8 header, keeps the original state keys and has the
 same columns each month. Fields such as model bounds and radius stay blank
@@ -314,7 +315,8 @@ column or leave a cell blank when you have no reference.
 
 `Next step` lists the open model checks for a pending group. If those checks
 are clear, it says `Choose a source.` Ready groups show the selected source,
-uncertainty and any evidence reference. Their next step is blank.
+uncertainty and any evidence reference. A ready group's `Next step` explains
+when the lower bound was set to zero and is blank otherwise.
 
 Run this from the root of a [local checkout](#get-the-source). The example
 counts and references are synthetic. It uses 72 county rows and 12 state rows
