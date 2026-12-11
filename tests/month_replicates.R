@@ -99,6 +99,15 @@ test_month_replicates <- function() {
   write_inputs(counties = list(county_one, invalid_replicate, county_other))
   expect_error(county_path, 4, "VAR_REP11", "Use groups of three")
 
+  # A missing leading zero belongs to the STATEFP column.
+  unpadded_county <- county_one
+  unpadded_county[2L] <- "1"
+  unpadded_state <- state_same
+  unpadded_state[2L] <- "1"
+  write_inputs(counties = list(unpadded_county, county_two, county_other),
+               states = list(state_other, unpadded_state))
+  expect_error(county_path, 3, "column 'STATEFP'", "STATEFP must be two digits, e.g. 01")
+
   # A county GEOID must belong to the state identified by the group key.
   foreign_county <- county_two
   foreign_county[3L] <- "0500000US56001"

@@ -21,9 +21,15 @@ read_month_replicate_table <- function(path, state = FALSE) {
     county_state <- substr(county_fips, 1L, 2L)
     mismatch <- match(TRUE, grepl("^[0-9]{5}$", county_fips) & county_state != normalized_keys$STATEFP)
     if (!is.na(mismatch)) {
+      state_code <- normalized_keys$STATEFP[mismatch]
+      if (paste0("0", state_code) == county_state[mismatch]) {
+        audit_table_error(input$rows[mismatch], sQuote(labels[["STATEFP"]], q = FALSE),
+                          paste0("STATEFP must be two digits, e.g. ", county_state[mismatch],
+                                 ". Import the column as Text in Excel to keep the leading zero."))
+      }
       audit_table_error(input$rows[mismatch], sQuote(labels[["GEOID"]], q = FALSE),
                         paste0("county state code ", county_state[mismatch], " does not match ",
-                               labels[["STATEFP"]], " ", normalized_keys$STATEFP[mismatch],
+                               labels[["STATEFP"]], " ", state_code,
                                ". Enter the original county GEOID and its matching two-digit state FIPS code."))
     }
   }
