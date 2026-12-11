@@ -14,6 +14,35 @@ if (identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
   test_guide_uses_normal_quantile_for_90_percent_margins()
   cat("PASS usage guide gives the normal quantile for 90% margins\n")
 
+  test_cchs_release_example_uses_full_overlap <- function() {
+    guide <- readLines("docs/results.md", encoding = "UTF-8")
+    heading <- match("## Compare two overlap bounds", guide)
+    start <- which(seq_along(guide) > heading & guide == "Rscript --vanilla -e '")[1L]
+    end <- which(seq_along(guide) > start & guide == "'")[1L]
+    script <- sub("regional-example.csv", "examples/regional-estimates.csv",
+                  guide[(start + 1L):(end - 1L)], fixed = TRUE)
+    example <- new.env()
+    example$library <- function(package) invisible(NULL)
+    output <- capture.output(eval(parse(text = script), envir = example))
+    stopifnot(identical(output[1:2], c(
+      "At overlap radius 1, use the direct total.",
+      "The adopted interval has the same width as the direct interval."
+    )))
+  }
+  test_cchs_release_example_uses_full_overlap()
+  cat("PASS usage guide leads with the full-overlap CCHS example\n")
+
+  test_readme_states_direct_total_se_assumption <- function() {
+    readme <- readLines("README.md", encoding = "UTF-8")
+    heading <- match("## Check a regional total from a CSV", readme)
+    end <- which(seq_along(readme) > heading & readme == "```sh")[1L]
+    introduction <- paste(readme[(heading + 1L):(end - 1L)], collapse = " ")
+    stopifnot(grepl("standard error assumes uncorrelated regional errors", introduction, fixed = TRUE),
+              grepl("`radius = 1` for this release", introduction, fixed = TRUE))
+  }
+  test_readme_states_direct_total_se_assumption()
+  cat("PASS README gives the regional error assumption and the CCHS release bound\n")
+
   test_delaware_replicate_example <- function() {
     guide <- readLines("docs/results.md")
     heading <- match("## Audit published ACS margins", guide)

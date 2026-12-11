@@ -23,12 +23,15 @@ remotes::install_url("https://github.com/ByronLi0207/benchmarkaudit/archive/refs
 ## Check a regional total from a CSV
 
 This example checks a published count for British Columbia. The CSV contains
-regional estimates and approximate standard errors in people.
+regional estimates and approximate standard errors in people. The direct-total
+standard error assumes uncorrelated regional errors.
 
-The overlap bound `radius` ranges from 0 to 1. It limits how much sampling
-error the regional estimates can share with the published total. Its square is
-the largest share of the total's sampling variance that the regional errors
-could explain.
+The provincial and regional counts come from the same survey sample. Use
+`radius = 1` for this release. The audit selects the direct total and keeps its
+interval width. [Release example](docs/results.md#compare-two-overlap-bounds)
+
+The run below illustrates a hypothetical tighter bound. A bound below 1 needs
+survey design evidence.
 
 ```sh
 Rscript --vanilla -e '
@@ -54,9 +57,6 @@ Adopted         2667879 2771521 103641.2
 With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
 ```
 
-If you only have a standard error for each estimate, use `radius = 1` to allow
-the full range of overlap. A smaller bound needs evidence from the survey design.
-
 ## More commands
 
 Run these from the root of a clone after installing the package.
@@ -64,7 +64,7 @@ Run these from the root of a clone after installing the package.
 | Task | Command |
 | --- | --- |
 | [Compare overlap bounds](docs/results.md#compare-two-overlap-bounds) | `Rscript --vanilla -e 'library(benchmarkaudit); print(audit_table("examples/regional-estimates.csv", 2719800, 29566.87, radius = 1))'` |
-| [Print CSV diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) | `Rscript --vanilla -e 'library(benchmarkaudit); print(audit_table("examples/regional-estimates.csv", 2719800, 29566.87, radius = 0.6), details = TRUE)'` |
+| [Print CSV diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) | `Rscript --vanilla -e 'library(benchmarkaudit); print(audit_table("examples/regional-estimates.csv", 2719800, 29566.87, radius = 1), details = TRUE)'` |
 | [Review a monthly table](docs/results.md#review-a-monthly-health-table) | `Rscript --vanilla examples/review-month.R examples/health-counties.csv examples/health-states.csv review.csv` |
 | [Prepare a release table](docs/results.md#prepare-a-monthly-table-for-publication) | `Rscript --vanilla examples/review-month.R examples/release-counties.csv examples/release-states.csv examples/release-sources.csv pub.csv` |
 | [Export an ACS audit](docs/results.md#audit-published-acs-margins) | Run the R snippet in the linked section; it reads the ACS table shipped with the package. |

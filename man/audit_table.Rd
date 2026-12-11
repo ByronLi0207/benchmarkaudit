@@ -154,7 +154,7 @@ covariance matrix.}
 \examples{
 x <- cchs_example()
 regions <- data.frame(estimate = x$y, se = sqrt(diag(x$D)))
-result <- audit_table(regions, x$z, x$s, radius = 0.6)
+result <- audit_table(regions, x$z, x$s, radius = 1)
 print(result)
 print(result, details = TRUE)
 audit_row(result, units = x$unit)

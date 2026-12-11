@@ -22,27 +22,30 @@ East Kootenay,"48,600",1989.83
 ## Compare two overlap bounds
 
 The overlap bound `radius` limits how much sampling error the regional estimates
-can share with the published total. Use the [downloaded CSV](#download-the-example-csv)
-to compare two [overlap bounds](#choosing-an-overlap-bound).
+can share with the published total. The provincial and regional counts come
+from the same Canadian Community Health Survey sample. Use `radius = 1` for
+this release to allow the full range of overlap. The `radius = 0.6` run
+illustrates a tighter bound that would require survey design evidence.
+[Download the CSV](#download-the-example-csv)
 
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
-print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6))
 print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 1))
+print(audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6))
 '
 ```
 
 The two reports start with these lines, respectively.
 
 ```text
-At overlap radius 0.6, use a weighted total.
-The adopted interval is 10.54% narrower than the direct interval.
+At overlap radius 1, use the direct total.
+The adopted interval has the same width as the direct interval.
 ```
 
 ```text
-At overlap radius 1, use the direct total.
-The adopted interval has the same width as the direct interval.
+At overlap radius 0.6, use a weighted total.
+The adopted interval is 10.54% narrower than the direct interval.
 ```
 
 See the [width comparison](#how-much-narrower-is-the-interval) for the results.
@@ -75,7 +78,7 @@ use `print(result, details = TRUE)`.
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
-result <- audit_table("regional-example.csv", 2719800, 29566.87, radius = 0.6)
+result <- audit_table("regional-example.csv", 2719800, 29566.87, radius = 1)
 print(result, details = TRUE)
 '
 ```
@@ -90,7 +93,7 @@ Rscript --vanilla -e 'example("audit_table", "benchmarkaudit")'
 Both runs include these lines.
 
 ```text
-Zero gain is unattainable at this radius.
+Zero gain is possible at this radius.
 The zero_gain_feasible flag applies over the full 0-1 range.
 ```
 
@@ -549,20 +552,39 @@ and the [rank-deficiency experiment](../validation/review_rank_deficiency.csv).
 
 ## How much narrower is the interval?
 
-In the [CSV example](#compare-two-overlap-bounds), setting
-`radius = 0.6` gives an interval about 103,641 people wide, 10.54% narrower
-than the direct sum. At `radius = 1` the benchmark gets zero weight and the
-width returns to about 115,849 people. The reported lower bound on variance
-reduction applies when you combine the estimates using their true sampling
-covariance.
+For this release, `radius = 1` gives the benchmark zero weight and keeps the
+direct interval's width. The reported lower bound on variance reduction
+applies when you combine the estimates using their true sampling covariance.
+[CSV comparison](#compare-two-overlap-bounds)
 
 The published provincial count and the sum of the regional counts differ by
 200 people, which is within rounding tolerance. If the regions cover the
 province exactly once and use the same replicate weights, the unrounded regional
-counts add up to the unrounded provincial count in every replicate. You can use
-the public Canadian table to approximate standard errors. It gives no replicate
-counts to check the sum.
+counts add up to the unrounded provincial count in every replicate, giving
+overlap 1. The public table supports approximate marginal standard errors and
+provides no matched replicate counts to check the covariance.
 [Published counts](../validation/published_margins.csv) and [Statistics Canada table](https://doi.org/10.25318/1310097201-eng)
+
+The nominal 95% adopted interval from the hypothetical `radius = 0.6` run
+has about 92% analytic coverage if the two total errors are perfectly positively
+correlated. The calculation uses the example's approximate standard errors
+and the Gaussian sampling model with uncorrelated regional errors.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+benchmark_se <- 29566.87
+x <- audit_table("regional-example.csv", 2719800, benchmark_se, radius = 0.6)
+weight <- x$interval$benchmark_weight
+direct_se <- sqrt(x$audit$local_variance)
+combined_se <- (1 - weight) * direct_se + weight * benchmark_se
+print(round(2 * pnorm(x$interval$half_width / combined_se) - 1, 3))
+'
+```
+
+```text
+[1] 0.92
+```
 
 The prior-based sensitivity study uses synthetic sampling overlap at the same
 survey scales. The demo's “budget-only” interval allows any overlap up to the
