@@ -486,7 +486,8 @@ width changes depend on the prior and sampling model.
 - A benchmark can repeat the regional sum. Check for exact additivity in
   [matched replicates](#audit-published-acs-margins) when available.
   The [Texas uninsured count case](case-sahie-texas.md) shows how calibration
-  can produce the same total.
+  can produce the same total. Another worked case, the
+  [UK self-employment count](case-aps-self-employed.md), keeps the national count.
 - A large overlap bound cannot correct a misspecified regional covariance. In
   one split-replicate fit the nominal 95% interval covered about 84.35% under
   the evaluation covariance even at `radius = 1`. [Metro split-replicate checks](../validation/review_acs_metro_calibration.csv)
