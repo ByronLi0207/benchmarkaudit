@@ -49,9 +49,14 @@ month_release <- function(report, state, sources) {
 }
 
 month_release_markdown <- function(report, inputs) {
+  margin <- !is.na(report[["Margin of error (people)"]])
+  interval <- !is.na(report[["Interval lower (people)"]])
+  has_margin <- any(margin)
+  has_interval <- any(interval)
   notes <- c("Counts, margins and interval bounds are in people.",
-             "Published state counts keep their 90% margin of error. Model results use a 95% interval.",
-             "The model uses 90% input margins and assumes zero covariance between county errors.",
+             if (has_margin) "Published state counts keep their 90% margin of error.",
+             if (has_interval) c("Model results use a 95% interval.",
+                                 "The model uses 90% input margins and assumes zero covariance between county errors."),
              paste0("Input files: ", paste(basename(inputs), collapse = ", "), "."))
   package <- environment(audit_month)
   if (isNamespace(package)) {
@@ -64,9 +69,7 @@ month_release_markdown <- function(report, inputs) {
   table <- report[c("Release period", "State FIPS", "Measure", "Population",
                     "Release status", "Source", "People")]
   table$People <- ifelse(is.na(report$People), "", number(report$People))
-  margin <- !is.na(report[["Margin of error (people)"]])
-  interval <- !is.na(report[["Interval lower (people)"]])
-  mixed_uncertainty <- any(margin) && any(interval)
+  mixed_uncertainty <- has_margin && has_interval
   margin_label <- if (mixed_uncertainty) "90% margin +/-" else "Margin +/-"
   interval_label <- if (mixed_uncertainty) "95% interval" else "Interval"
   table$Uncertainty <- rep("", nrow(report))

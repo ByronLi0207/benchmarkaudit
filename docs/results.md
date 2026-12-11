@@ -298,7 +298,9 @@ The confidence column gives percentages. The CSV omits columns that are empty
 for every group, including the interval bounds and overlap radius when every
 group uses the published state count. The Markdown report uses state FIPS as
 the state key and puts shared settings and input names above the table. When
-all reported figures use the same confidence level, it appears in the notes.
+all reported figures use the same confidence level, the notes give that level.
+If the table includes model results, the notes also give the zero county error
+covariance assumption.
 
 ## Use a regional model with a prior
 

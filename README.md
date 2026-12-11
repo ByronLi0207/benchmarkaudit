@@ -49,6 +49,8 @@ Adopted         2667879 2771521 103641.2
 With known covariance, the lower bound on variance reduction is 19.96% of the direct variance.
 ```
 
+With marginal standard errors alone, use `radius = 1` for the full-range comparison.
+
 ## More commands
 
 Run these from the root of a clone after installing the package.
@@ -64,6 +66,7 @@ Run these from the root of a clone after installing the package.
 | [Texas uninsured count case](docs/case-sahie-texas.md#prepare-the-input) | `Rscript --vanilla -e 'library(benchmarkaudit); x <- read.csv("examples/sahie-texas.csv", colClasses = c(area = "character")); s <- x$area == "48000"; print(audit_table(x[!s, ], x$estimate[s], moe_to_se(x$moe[s]), radius = 1))'` |
 
 The [usage guide](docs/results.md) gives the full commands, outputs, and model assumptions.
+See the [release export](docs/results.md#prepare-a-monthly-table-for-publication) for a Markdown handoff.
 
 ## Tests
 
