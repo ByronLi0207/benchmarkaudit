@@ -49,18 +49,17 @@ With known covariance, the lower bound on variance reduction is 19.96% of the di
 
 ## More commands
 
-After installing the package, run the R help and example commands from any folder.
-In a local checkout, run the monthly commands in `examples/` and the Texas command at the root.
+Run these from the root of a clone after installing the package.
 
 | Task | Command |
 | --- | --- |
-| [Compare overlap bounds](docs/results.md#compare-two-overlap-bounds) | `Rscript --vanilla -e '?benchmarkaudit::audit_table'` |
-| [Print CSV diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) | `Rscript --vanilla -e 'example("audit_table", "benchmarkaudit")'` |
-| [Review a monthly table](docs/results.md#review-a-monthly-health-table) | `Rscript --vanilla review-month.R health-counties.csv health-states.csv review.csv` |
-| [Prepare a release table](docs/results.md#prepare-a-monthly-table-for-publication) | `Rscript review-month.R release-counties.csv release-states.csv release-sources.csv pub.csv` |
-| [Export an ACS audit](docs/results.md#audit-published-acs-margins) | `Rscript --vanilla -e 'args(benchmarkaudit::audit_row)'` |
+| [Compare overlap bounds](docs/results.md#compare-two-overlap-bounds) | `Rscript --vanilla -e 'library(benchmarkaudit); print(audit_table("examples/regional-estimates.csv", 2719800, 29566.87, radius = 1))'` |
+| [Print CSV diagnostics](docs/results.md#prepare-a-csv-and-print-diagnostics) | `Rscript --vanilla -e 'library(benchmarkaudit); print(audit_table("examples/regional-estimates.csv", 2719800, 29566.87, radius = 0.6), details = TRUE)'` |
+| [Review a monthly table](docs/results.md#review-a-monthly-health-table) | `Rscript --vanilla examples/review-month.R examples/health-counties.csv examples/health-states.csv review.csv` |
+| [Prepare a release table](docs/results.md#prepare-a-monthly-table-for-publication) | `Rscript --vanilla examples/review-month.R examples/release-counties.csv examples/release-states.csv examples/release-sources.csv pub.csv` |
+| [Export an ACS audit](docs/results.md#audit-published-acs-margins) | Run the R snippet in the linked section; it reads the ACS table shipped with the package. |
 | [Check survey overlap](docs/results.md#check-overlap-with-survey-replicates) | `Rscript --vanilla -e 'example("replicate_covariance", "benchmarkaudit")'` |
-| [Texas uninsured count case](docs/case-sahie-texas.md#prepare-the-input) | `awk -F, 'NR==2{print $2} NR>2{s+=$2} END{print s}' examples/sahie-texas.csv` |
+| [Texas uninsured count case](docs/case-sahie-texas.md#prepare-the-input) | `Rscript --vanilla -e 'library(benchmarkaudit); x <- read.csv("examples/sahie-texas.csv", colClasses = c(area = "character")); s <- x$area == "48000"; print(audit_table(x[!s, ], x$estimate[s], moe_to_se(x$moe[s]), radius = 1))'` |
 
 The [usage guide](docs/results.md) gives the full commands, outputs, and model assumptions.
 
