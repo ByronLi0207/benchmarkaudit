@@ -19,6 +19,7 @@ figure.wide {
 
 .controls { display: flex; flex-wrap: wrap; gap: 5px 20px; align-items: center; font-size: 15px; margin-bottom: 5px; }
 .controls > label, .radius-control label { display: flex; gap: 8px; align-items: center; max-width: 100%; }
+.controls > label { flex-wrap: wrap; row-gap: 3px; }
 select { font: inherit; padding: 2px 6px; min-width: 0; max-width: 100%; color: inherit; background: white; border: 1px solid var(--rule); }
 .figure-subtitle { flex: 1 0 100%; color: var(--muted); font-size: 14px; margin: 0; }
 .radius-control { display: flex; gap: 8px; align-items: center; width: 100%; }
@@ -31,14 +32,9 @@ select { font: inherit; padding: 2px 6px; min-width: 0; max-width: 100%; color: 
 figcaption { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 8px; }
 figcaption p { margin: 0 0 5px; }
 #figure-readout { color: var(--ink); }
-#comparison-settings summary { width: fit-content; color: var(--link); cursor: pointer; }
-#comparison-settings label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
 
 @media (max-width: 600px) {
   .controls { column-gap: 12px; }
   .figure-heading { flex-direction: column; }
   .figure-title { font-size: 20px; }
-}
-@media (max-width: 360px) {
-  .controls > label[for=direction] { flex-wrap: wrap; gap: 3px 8px; }
 }

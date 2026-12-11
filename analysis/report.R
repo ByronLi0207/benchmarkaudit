@@ -67,11 +67,11 @@ write_report <- function(cchs, observed, sensitivity, targets, scenarios, simula
     targets = targets,
     directions = list(
       list(id = "cancellation", label = "Cancellation direction",
-           description = "The direction that reaches zero variance gain with the least overlap."),
+           description = "This pattern needs the least overlap for the published total to stop improving the selected estimate's precision."),
       list(id = "opposite", label = "Opposite direction",
-           description = "The sign-reversed cancellation direction at the same overlap."),
+           description = "This reverses the error pattern used for cancellation while keeping the amount of overlap the same."),
       list(id = "independence-worst", label = "Worst for independence",
-           description = "The direction that maximizes the error variance of the independence estimator.")),
+           description = "At the same overlap, this pattern makes the estimate least precise if you assume the total's errors are unrelated to the regions' errors.")),
     scenarios = chart_scenarios
   )
   writeLines(paste0("window.benchmarkAudit = ", json_value(data), ";"), "docs/data.js", useBytes = TRUE)

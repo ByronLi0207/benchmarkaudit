@@ -438,7 +438,7 @@ On macOS, run this command from the repository root.
 open docs/index.html
 ```
 
-The page opens with the title “Benchmark Overlap Audit” and an “Interval
+The page opens with the title “benchmarkaudit” and an “Interval
 coverage” chart. The default chart reports the following.
 
 ```text

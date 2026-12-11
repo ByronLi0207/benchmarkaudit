@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Explore how shared survey sampling errors affect interval coverage and variance gain.">
-  <title>Benchmark Overlap Audit</title>
+  <title>benchmarkaudit</title>
   <link rel="stylesheet" href="article.css">
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
@@ -12,8 +12,8 @@
 </head>
 <body>
   <main>
-    <h1>Benchmark Overlap Audit</h1>
-    <p>A survey total can share sampling errors with its regions. Synthetic scenarios for British Columbia show how that overlap affects coverage and variance reduction.</p>
+    <h1>benchmarkaudit</h1>
+    <p>See how shared sampling errors affect how often survey intervals contain the true value and how much a published total improves precision. Explore these effects by changing the target, error pattern, and overlap in synthetic British Columbia survey examples.</p>
 
     <p id="loading" role="status">Loading scenario data…</p>
     <noscript><p>Enable JavaScript to explore the precomputed scenarios.</p></noscript>
@@ -28,8 +28,9 @@
       </div>
       <div class="controls" role="group" aria-label="Scenario controls">
         <div id="target-options" class="target-options" role="group" aria-label="Target"></div>
-        <label for="direction">Covariance direction <select id="direction" aria-describedby="direction-note"></select></label>
+        <label for="direction">Error pattern <select id="direction" aria-describedby="direction-note"></select></label>
         <p class="figure-subtitle" id="direction-note"></p>
+        <label id="comparison-settings" for="comparison">Compare directions <select id="comparison"></select></label>
         <div class="radius-control">
           <label for="radius">Overlap <i>r</i></label>
           <input id="radius" type="range" min="0" step="1" aria-describedby="radius-note">
@@ -43,10 +44,6 @@
         <p id="figure-readout"></p>
         <p id="coverage-scope">Coverage averages over the Gaussian prior and sampling errors with the regional sampling covariance and benchmark standard error held fixed.</p>
         <p id="radius-note">At this setting, <i>r</i>² = <strong id="radius-square"></strong> is the maximum share of benchmark sampling-error variance that regional errors can explain.</p>
-        <details id="comparison-settings">
-          <summary>Compare directions</summary>
-          <label for="comparison">Comparison curve <select id="comparison"></select></label>
-        </details>
       </figcaption>
     </figure>
 

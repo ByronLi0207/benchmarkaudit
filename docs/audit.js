@@ -12,7 +12,7 @@
   };
   const coverageText = (interval) => analyticPct(
     interval?.analyticCoverage ?? interval?.coverage, interval?.analyticCertain);
-  const decimal = (value, digits = 3) => finite(value) ? value.toFixed(digits) : "—";
+  const decimal = (value) => finite(value) ? value.toFixed(2) : "—";
   const palette = {
     grid: "#e5e5e5",
     axis: "#777777",
@@ -25,7 +25,7 @@
   };
 
   if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
-    fill("loading", "The scenario data could not be loaded. Run make validation from the source checkout to rebuild data.js.");
+    fill("loading", "The scenario data did not load. Reload the page. If you are using a local copy, keep data.js in the same folder as index.html.");
     return;
   }
 
@@ -64,22 +64,27 @@
   let preferredDirection = data.defaultDirection;
   let preferredComparison = data.defaultCompareDirection || "opposite";
 
+  // The two directions coincide for the provincial total in these scenarios.
+  const directionForTarget = (id) => selectedTarget === "total" && id === "independence-worst"
+    ? "cancellation" : id;
+
   function configureDirections() {
     const available = [...directions.values()].filter((direction) =>
-      groups.has(key(selectedTarget, direction.id)));
+      directionForTarget(direction.id) === direction.id && groups.has(key(selectedTarget, direction.id)));
+    const preferred = directionForTarget(preferredDirection);
     directionControl.replaceChildren(...available.map((direction) => new Option(direction.label, direction.id)));
-    directionControl.value = available.some((direction) => direction.id === preferredDirection)
-      ? preferredDirection : available[0].id;
+    directionControl.value = available.some((direction) => direction.id === preferred) ? preferred : available[0].id;
     configureComparison();
   }
 
   function configureComparison() {
     const comparisons = [...directionControl.options].filter((option) => option.value !== directionControl.value);
+    const preferred = directionForTarget(preferredComparison);
     comparisonControl.replaceChildren(new Option("No comparison", ""), ...comparisons.map((option) =>
-      new Option(comparisonLabel(option.value), option.value)));
-    if (comparisons.some((option) => option.value === preferredComparison)) {
-      comparisonControl.value = preferredComparison;
-    } else if (preferredComparison === directionControl.value) {
+      new Option(option.text, option.value)));
+    if (comparisons.some((option) => option.value === preferred)) {
+      comparisonControl.value = preferred;
+    } else if (preferred === directionControl.value) {
       comparisonControl.value = comparisons[0] ? comparisons[0].value : "";
     }
     comparisonControl.disabled = comparisons.length === 0 || mode === "gain";
@@ -115,16 +120,11 @@
   const oracleGain = (row) => row.oracleGain;
   const floorGain = (row) => row.guaranteedGain;
 
-  function comparisonLabel(id) {
-    const direction = id === "independence-worst" ? "worst direction" : directions.get(id).label.toLowerCase();
-    return "Independent fit, " + direction;
-  }
-
   function plot(row, comparator) {
     const width = Math.max(260, Math.round(chart.getBoundingClientRect().width));
     const compact = width < 480;
-    const height = compact ? 250 : 334;
-    const bounds = {left: 51, right: width - (compact ? 108 : 156), top: 14, bottom: height - 41};
+    const height = compact ? 268 : 352;
+    const bounds = {left: 51, right: width - (compact ? 108 : 156), top: 32, bottom: height - 41};
     const coverageMode = mode === "coverage";
     const covarianceLabel = compact ? "Known cov." : "Known covariance";
     const comparisonDirection = {
@@ -175,7 +175,7 @@
     for (const tick of xTicks) {
       layers.push(makeSvg("line", {x1: px(tick), x2: px(tick), y1: bounds.bottom, y2: bounds.bottom + 5, stroke: palette.axis}));
       layers.push(makeSvg("text", {x: px(tick), y: bounds.bottom + 19, "text-anchor": "middle", "font-size": 11},
-        tick === 0 || tick === 1 ? String(tick) : decimal(tick, 2)));
+        tick === 0 || tick === 1 ? String(tick) : decimal(tick)));
     }
     const radiusCaption = coverageMode ? "Sampling-error overlap r" : "Overlap budget r";
     layers.push(makeSvg("text", {x: (bounds.left + bounds.right) / 2, y: height - 6, "text-anchor": "middle",
@@ -212,22 +212,10 @@
       layers.push(makeSvg("circle", {cx: selectedX, cy: py(item.value(row)), r: item.marker || 4.0, fill: item.color,
         "data-series": item.id, stroke: "#ffffff", "stroke-width": 1}));
     }
-    const alignRight = selectedX > bounds.right - 70;
-    const labelX = selectedX + (alignRight ? -9 : 9);
     const labelValue = coverageMode ? independentCoverage(row) : floorGain(row);
-    const pointY = py(labelValue);
-    const label = makeSvg("text", {x: labelX, y: pointY - 9, "text-anchor": alignRight ? "end" : "start",
-      class: "point-label", stroke: "#ffffff", "stroke-width": 3, "paint-order": "stroke"},
+    const label = makeSvg("text", {x: selectedX, y: 14, "text-anchor": "middle", class: "point-label"},
       coverageMode ? coverageText(row.intervals.independent) : pct(labelValue));
     chart.replaceChildren(byId("chart-description"), ...layers, label);
-
-    // Measure the rendered glyphs so the label and its halo stay inside the viewBox.
-    const inset = 4;
-    if (label.getBBox().y < inset) label.setAttribute("y", pointY + 17);
-    const box = label.getBBox();
-    const dx = Math.max(inset - box.x, Math.min(0, width - inset - box.x - box.width));
-    const dy = Math.max(inset - box.y, Math.min(0, height - inset - box.y - box.height));
-    if (dx || dy) label.setAttribute("transform", "translate(" + dx + " " + dy + ")");
   }
 
   function render() {
@@ -240,7 +228,9 @@
     fill("radius-value", displayRadius);
     radiusControl.setAttribute("aria-valuetext", "Overlap radius " + displayRadius);
     fill("radius-square", pct(row.r * row.r));
-    fill("direction-note", direction.description);
+    const sharedDirectionNote = row.target === "total" && row.direction === "cancellation"
+      ? " For the provincial total, it also gives the least precise estimate if you assume the errors are unrelated." : "";
+    fill("direction-note", direction.description + sharedDirectionNote);
     fill("chart-title", coverageMode ? "Interval coverage" : "Posterior variance gain");
     byId("coverage-scope").hidden = !coverageMode;
 
