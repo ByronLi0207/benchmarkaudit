@@ -7,6 +7,13 @@ if (identical(Sys.getenv("BENCHMARKAUDIT_TEST_SOURCE"), "1")) {
   test_guide_links_to_bug_reports()
   cat("PASS usage guide links to the package bug report destination\n")
 
+  test_guide_uses_normal_quantile_for_90_percent_margins <- function() {
+    guide <- readLines("docs/results.md", encoding = "UTF-8")
+    stopifnot(any(grepl("`moe / qnorm(0.95)`", guide, fixed = TRUE)))
+  }
+  test_guide_uses_normal_quantile_for_90_percent_margins()
+  cat("PASS usage guide gives the normal quantile for 90% margins\n")
+
   test_delaware_replicate_example <- function() {
     guide <- readLines("docs/results.md")
     heading <- match("## Audit published ACS margins", guide)

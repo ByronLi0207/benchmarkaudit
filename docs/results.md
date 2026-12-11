@@ -64,8 +64,10 @@ with commas and use a decimal point for fractions. Supply `estimate` and either
 
 Use the same units, population and period for the benchmark and regions. Check
 that the regions form a partition of the total and supply a positive benchmark
-standard error. For ordinary ACS counts with a 90% margin of error, divide
-that margin by 1.645 to get the standard error. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
+standard error. To convert a 90% margin of error to a standard error, use
+`moe_to_se(moe)`, which computes `moe / qnorm(0.95)` with a divisor of about
+1.644854. The Census Bureau uses the rounded multiplier 1.645 to publish ACS
+count margins. [ACS technical documentation](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=3)
 
 Use `?audit_table` for CSV formatting and model assumptions. For diagnostics,
 use `print(result, details = TRUE)`.
