@@ -15,6 +15,18 @@ read_month_replicate_table <- function(path, state = FALSE) {
   data <- table$data
   labels <- table$labels
   normalized_keys <- month_keys(data[keys], input$rows, labels)
+  if (!state) {
+    # Older ACS GEOIDs omit the two-digit geographic variant.
+    county_fips <- sub("^050([0-9]{2})?[0-9]{2}US", "", normalized_keys$GEOID)
+    county_state <- substr(county_fips, 1L, 2L)
+    mismatch <- match(TRUE, grepl("^[0-9]{5}$", county_fips) & county_state != normalized_keys$STATEFP)
+    if (!is.na(mismatch)) {
+      audit_table_error(input$rows[mismatch], sQuote(labels[["GEOID"]], q = FALSE),
+                        paste0("county state code ", county_state[mismatch], " does not match ",
+                               labels[["STATEFP"]], " ", normalized_keys$STATEFP[mismatch],
+                               ". Enter the original county GEOID and its matching two-digit state FIPS code."))
+    }
+  }
   key <- month_group_key(normalized_keys)
   unique_key <- if (state) key else paste(key, normalized_keys$GEOID, sep = "\r")
   duplicate <- anyDuplicated(unique_key)

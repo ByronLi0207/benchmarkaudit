@@ -98,6 +98,24 @@ test_month_replicates <- function() {
   invalid_replicate[18L] <- '"12,50"'
   write_inputs(counties = list(county_one, invalid_replicate, county_other))
   expect_error(county_path, 4, "VAR_REP11", "Use groups of three")
+
+  # A county GEOID must belong to the state identified by the group key.
+  foreign_county <- county_two
+  foreign_county[3L] <- "0500000US56001"
+  write_inputs(counties = list(county_one, foreign_county, county_other))
+  expect_error(county_path, 4, "GEOID", "state code 56 does not match STATEFP 01")
+  legacy_county <- county_one
+  legacy_county[3L] <- "05000US01001"
+  county_fips <- county_two
+  county_fips[3L] <- "01003"
+  fips_header <- county_header
+  fips_header[3L] <- "county_fips"
+  write_inputs(counties = list(legacy_county, county_fips, county_other), headers = fips_header)
+  stopifnot(identical(report(), month_replicate_report(input)))
+  county_fips[3L] <- "56001"
+  write_inputs(counties = list(legacy_county, county_fips, county_other), headers = fips_header)
+  expect_error(county_path, 4, "county_fips", "state code 56 does not match STATEFP 01")
+
   write_inputs(counties = list(county_one, county_one, county_other))
   expect_error(county_path, 4, "GEOID", "duplicate county key")
   write_inputs(states = list(state_same, state_same))
@@ -148,6 +166,8 @@ test_month_replicates <- function() {
   sheet[["Reviewer"]] <- c("", "Example reviewer")
   sheet[["Confirmed on"]] <- c("", "2026-02-28")
   sheet[["Input version"]] <- c("", "Example version 1")
+  evidence_with_note <- paste(sheet$Evidence[2L], "Also checked against last month.")
+  sheet$Evidence[2L] <- evidence_with_note
   utils::write.csv(sheet, choices, row.names = FALSE)
   console <- run(release, sources = choices, signoff = TRUE, title = "Example poverty brief")
   md <- readLines(release, encoding = "UTF-8")
@@ -161,7 +181,10 @@ test_month_replicates <- function() {
   invisible(run(archive, sources = choices, signoff = TRUE))
   archived <- read_csv(archive)
   stopifnot("Reviewed inputs (MD5)" %in% names(archived),
-            all(vapply(archived, function(values) any(nzchar(values)), logical(1))))
+            all(vapply(archived, function(values) any(nzchar(values)), logical(1))),
+            "Signed release keeps the supplied evidence and appended note once" =
+              identical(archived$Evidence[2L], evidence_with_note) &&
+              any(endsWith(md, paste0(" | ", evidence_with_note, " |"))))
 
   sheet$source[2L] <- "model"
   utils::write.csv(sheet, choices, row.names = FALSE)
@@ -174,6 +197,35 @@ test_month_replicates <- function() {
   error <- tryCatch(run(choices, review = design), error = conditionMessage)
   stopifnot(contains(error, "Largest replicate gap (people)"),
             contains(error, "review differs from the current inputs"))
+
+  decimal_county <- county_other
+  decimal_county[6L] <- "30000.4"
+  decimal_county[-seq_len(7L)] <- as.character(30000 + 20 * signs)
+  decimal_county[87L] <- "30020.4"
+  decimal_state <- state_other
+  decimal_state[6L:7L] <- c("30000", "66")
+  decimal_state[-seq_len(7L)] <- as.character(30000 + 20 * signs)
+  small_gap_state <- state_same
+  small_gap_state[6L] <- "1500.50000001"
+  write_inputs(counties = list(county_one, county_two, decimal_county),
+               states = list(decimal_state, small_gap_state))
+  invisible(run(design))
+  data <- read_csv(design)
+  gap_columns <- c("Estimate gap", "Largest replicate gap")
+  gap_csv_columns <- paste0(gap_columns, " (people)")
+  stopifnot("replicate CSV gaps omit floating-point noise" =
+              all(unlist(data[1L, gap_csv_columns]) == "0.4"),
+            "small replicate CSV gaps remain visible" = as.numeric(data[[gap_csv_columns[1L]]][2L]) > 0,
+            "replicate precision does not change findings" =
+              all(data[["Design finding"]] == "Check differences before choosing a source."))
+  new_choices <- run(choices, review = design)[1L]
+  current <- report()
+  for (i in seq_along(gap_columns)) {
+    data[[gap_csv_columns[i]]] <- formatC(current[[gap_columns[i]]], width = 1L,
+                                         digits = 15L, format = "g", decimal.mark = ".")
+  }
+  utils::write.csv(data, design, row.names = FALSE)
+  stopifnot("full-precision replicate reviews still open" = identical(run(choices, review = design)[1L], new_choices))
 }
 
 test_month_replicates()

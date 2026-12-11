@@ -208,12 +208,13 @@ finish_month_replicates <- function(input, output, csv, paths, review, selection
   csv_report <- report
   numeric_fields <- vapply(csv_report, is.numeric, logical(1))
   names(csv_report)[numeric_fields] <- paste0(names(csv_report)[numeric_fields], " (people)")
+  gap_columns <- c("Estimate gap (people)", "Largest replicate gap (people)")
+  rounded_gaps <- lapply(csv_report[gap_columns], signif, digits = 10L)
   clear <- report[["Design finding"]] == month_replicate_adoption
   pending <- sum(!clear)
   steps <- ifelse(clear, "Confirm the published state source.", report[["Design finding"]])
-  evidence <- ifelse(clear,
-                     "The county sum matches the state estimate and all 80 replicates. Combining adds no precision.",
-                     "")
+  design_evidence <- "The county sum matches the state estimate and all 80 replicates. Combining adds no precision."
+  evidence <- ifelse(clear, design_evidence, "")
   notes <- c("Counts, gaps and 90% margins of error are in people.",
              "Design margins use 80 ACS replicates, a variance factor of 4/80 and a margin multiplier of 1.645.",
              "The published state margin must agree within 0.5 people for the published-state recommendation.",
@@ -222,7 +223,7 @@ finish_month_replicates <- function(input, output, csv, paths, review, selection
   if (isNamespace(package)) notes <- c(notes, paste0("benchmarkaudit version ", getNamespaceVersion(package), "."))
   keys <- c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE")
   if (!is.null(review)) {
-    check_month_review(review, csv_report, input$state$key)
+    check_month_review(review, csv_report, input$state$key, rounded_numbers = rounded_gaps)
     choices <- report[keys]
     names(choices) <- c("Release period", "State FIPS", "State GEOID", "Measure", "Population")
     choices[["Published people"]] <- report[["State estimate"]]
@@ -243,7 +244,7 @@ finish_month_replicates <- function(input, output, csv, paths, review, selection
   if (!is.null(selection)) {
     add_evidence <- clear & !nzchar(selection$evidence)
     selection$evidence[add_evidence] <- evidence[add_evidence]
-    combine <- clear & selection$evidence != evidence
+    combine <- clear & !grepl(design_evidence, selection$evidence, fixed = TRUE)
     selection$evidence[combine] <- paste(evidence[combine], selection$evidence[combine])
     release <- month_release(report, input$state$data, selection, design_checks = steps)
     if (signoff && csv) release <- add_month_input_stamp(release, checksums)
@@ -270,7 +271,9 @@ finish_month_replicates <- function(input, output, csv, paths, review, selection
   table[["Published state margin"]] <- report[["Published state margin"]]
   table[["Largest replicate gap"]] <- report[["Largest replicate gap"]]
   handoff <- list(title = "# Monthly replicate review", table = table, notes = notes)
-  write_month_report(csv_report, output, csv, handoff = handoff)
+  output_report <- csv_report
+  if (csv) output_report[gap_columns] <- rounded_gaps
+  write_month_report(output_report, output, csv, handoff = handoff)
   cat(sum(clear), " of ", nrow(report), " groups can use the published state estimate with no precision gain. ",
       pending, if (pending == 1L) " needs design review." else " need design review.",
       "\nWrote ", output, "\n", sep = "")

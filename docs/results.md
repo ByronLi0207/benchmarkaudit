@@ -430,7 +430,8 @@ and `UNIVERSE`. Keep the original GEOIDs, `ESTIMATE`, `MOE` and
 When preparing ACS exports, map each selected `ORDER` to the same
 `INDICATOR` in both files. Enter the release period and universe and carry
 the original two-digit state FIPS into `STATEFP`. The five state model
-design fields are optional in replicate mode.
+design fields are optional in replicate mode. For county GEOIDs in ACS or
+five-digit county FIPS form, the state digits must match `STATEFP`.
 
 If you need the original files, download and extract the county and state
 tables from the [Census variance replicate estimates page](https://www.census.gov/programs-surveys/acs/data/variance-tables.html).
@@ -460,6 +461,8 @@ The county calculation sums counts and then sums each of the 80 replicate
 columns. The 90% design margin is
 `1.645 * sqrt((4 / 80) * sum((replicate - count)^2))`.
 Counts, gaps, and margins are in people.
+The review CSV reports gaps to ten significant digits. The design finding
+uses the full calculated values.
 The no-gain finding requires exact agreement in the full count and all
 80 replicates, positive counts and margins, and a published state margin
 within half a person of the state design margin. For a zero count, follow
@@ -483,8 +486,9 @@ period and FIPS columns as Text and save as CSV UTF-8. Add columns named
 `source`, `Reviewer`, `Confirmed on` and `Input version`. For the seven rows
 that say `Confirm the published state source.`, enter `published state`,
 `Example reviewer`, `2026-01-31` and `Synthetic poverty v1` in those columns.
-Keep the supplied evidence. Leave the source blank for the row with an open
-check. Add your own evidence if you later sign off that row.
+Keep the supplied evidence and append any reviewer notes in the same cell.
+Leave the source blank for the row with an open check. Add your own evidence
+if you later sign off that row.
 
 ```sh
 Rscript --vanilla examples/review-month.R --replicates --signed --state-names examples/replicate-state-names.csv --title "Monthly poverty brief" examples/replicate-poverty-counties.csv examples/replicate-poverty-states.csv choices.csv release.md

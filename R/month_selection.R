@@ -1,4 +1,4 @@
-check_month_review <- function(path, report, current_key) {
+check_month_review <- function(path, report, current_key, rounded_numbers = NULL) {
   # The monthly CSV omits columns that have no values in any group.
   present <- vapply(report, function(values) any(!is.na(values) & nzchar(values)), logical(1))
   fields <- names(report)[present]
@@ -33,8 +33,11 @@ check_month_review <- function(path, report, current_key) {
     label <- sQuote(column, q = FALSE)
     if (is.numeric(expected)) {
       supplied <- audit_table_numbers(supplied, input$rows, label)
-      # The review writer keeps 15 significant digits.
-      different <- abs(supplied - expected) > 1e-12 * abs(expected)
+      # Accept older full-precision CSV values as well as rounded replicate gaps.
+      differs <- function(value) abs(supplied - value) > 1e-12 * abs(value)
+      different <- differs(expected)
+      rounded <- rounded_numbers[[column]]
+      if (!is.null(rounded)) different <- different & differs(rounded[original])
     } else {
       different <- stringi::stri_trans_nfc(trim_audit_field(supplied)) !=
         stringi::stri_trans_nfc(trim_audit_field(expected))
