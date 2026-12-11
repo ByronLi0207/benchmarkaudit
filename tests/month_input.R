@@ -87,6 +87,21 @@ test_month_inputs <- function() {
   writeLines(c(sub("MOE90_N", "geoid", county_header, fixed = TRUE), county),
              county_path, useBytes = TRUE)
   expect_failure(county_path, 1, "GEOID", "keep one GEOID column")
+
+  mixed_header <- paste("RELEASE_MONTH", "STATE_FIPS", county_header,
+                        "COUNT_PEOPLE", "MARGIN90_PEOPLE", sep = ",")
+  mixed_county <- paste("old month", "99", county, "9999", "999", sep = ",")
+  writeLines(enc2utf8(c(mixed_header, mixed_county)), county_path, useBytes = TRUE)
+  exact <- read_month_inputs(county_path, state_path)$county$data
+  stopifnot(exact$PERIOD == "2026/02/28", exact$STATEFP == " 01 ",
+            exact$ESTIMATE_N == 1250, exact$MOE90_N == 30)
+  writeLines(enc2utf8(c(mixed_header, sub('"1,250"', "invalid", mixed_county, fixed = TRUE))),
+             county_path, useBytes = TRUE)
+  expect_failure(county_path, 2, "ESTIMATE_N", "enter a finite")
+  ambiguous_header <- sub(" period ", "RELEASE PERIOD", mixed_header, fixed = TRUE)
+  writeLines(enc2utf8(c(ambiguous_header, mixed_county)), county_path, useBytes = TRUE)
+  expect_failure(county_path, 1, "PERIOD", "duplicate column")
+
   writeLines(county_header, county_path)
   expect_failure(county_path, 1, "column 1", "add at least one data row")
   writeLines("", county_path)

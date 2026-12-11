@@ -43,9 +43,9 @@ month_option <- function(values, rows, column, choices) {
 month_columns <- function(input, required, aliases = character()) {
   headers <- trim_audit_field(names(input$data))
   columns <- ascii_toupper(headers)
-  for (alias in names(aliases)) columns[columns == alias] <- aliases[[alias]]
   indices <- vapply(required, function(column) {
     matches <- which(columns == column)
+    if (!length(matches)) matches <- which(columns %in% names(aliases)[aliases == column])
     if (!length(matches)) {
       audit_table_error(input$header, sQuote(column, q = FALSE),
                         paste("required column is missing. Please add a", column, "column"))

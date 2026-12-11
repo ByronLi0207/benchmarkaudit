@@ -234,8 +234,9 @@ finish_month_replicates <- function(input, output, csv, paths, review, selection
     if (!any(nzchar(evidence))) table$Evidence <- NULL
     names(table)[names(table) == "State 90% margin (people)"] <- "State margin"
     handoff <- list(title = "# Monthly source choices", table = table, notes = notes)
+    for (column in setdiff(month_choice_fields, "Evidence")) choices[[column]] <- ""
     choices <- add_month_input_stamp(choices, checksums)
-    write_month_report(choices, output, csv, handoff = handoff)
+    write_month_report(choices, output, csv, handoff = handoff, keep_columns = month_choice_fields)
     cat(nrow(choices), if (nrow(choices) == 1L) " group needs" else " groups need",
         " a source choice. ", pending, if (pending == 1L) " has an open design check." else " have open design checks.",
         "\nWrote ", output, "\n", sep = "")

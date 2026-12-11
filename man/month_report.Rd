@@ -46,6 +46,8 @@ Radius 1 uses the full range. Each group needs at least one positive county
 margin and a positive state margin.
 
 Header case and surrounding spaces are ignored. Blank rows are skipped.
+Standard headers take precedence over aliases. When a standard header is
+absent, keep only one of its aliases.
 Quote thousands separators and use a decimal point. Estimates and margins
 are in people. The calculation uses 90\% input margins and 95\% output
 intervals. It assumes zero covariance between county errors.
@@ -99,11 +101,11 @@ estimates and all 80 replicates agree, the estimates and margins are
 positive, and the published and design state margins agree within 0.5 people.
 For other groups the report gives a check to complete.
 
-When using a replicate review CSV to write source choices, add \code{source}
-to the resulting CSV and fill in the signoff fields to confirm selected rows.
-Use \code{published state} or leave the source blank. The signed release
+The replicate source choices CSV includes \code{source}, \code{Evidence}
+and the three other signoff fields. Fill in these fields to confirm selected
+rows. Use \code{published state} or leave the source blank. The signed release
 keeps the original published margin and includes the design finding as evidence
-when the replicates support that source. Replicate CSVs omit unused columns.
+when the replicates support that source. Other unused columns are omitted.
 }
 \value{
 Invisibly returns a data frame with one row per group in state file order.

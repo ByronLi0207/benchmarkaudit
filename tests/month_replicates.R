@@ -167,10 +167,16 @@ test_month_replicates <- function() {
   console <- run(choices, review = design)
   stopifnot(console[1L] == "2 groups need a source choice. 1 has an open design check.")
   sheet <- read_csv(choices)
+  entry_fields <- c("source", "Reviewer", "Confirmed on", "Input version")
   stopifnot(identical(sheet[["Next step"]], c("Check differences before choosing a source.",
                                              "Confirm the published state source.")),
-            all(vapply(sheet, function(values) any(nzchar(values)), logical(1))),
+            "replicate choice sheet includes blank signoff fields" =
+              all(entry_fields %in% names(sheet)) && all(unlist(sheet[entry_fields]) == ""),
+            all(vapply(sheet[setdiff(names(sheet), entry_fields)],
+                       function(values) any(nzchar(values)), logical(1))),
             contains(sheet$Evidence, "all 80 replicates"))
+  stopifnot(run(release, sources = choices, signoff = TRUE)[1L] ==
+              "0 of 2 groups ready to publish. 2 need review.")
   sheet$source <- c("", "published state")
   sheet[["Reviewer"]] <- c("", "Example reviewer")
   sheet[["Confirmed on"]] <- c("", "2026-02-28")
@@ -228,6 +234,9 @@ test_month_replicates <- function() {
             "replicate precision does not change findings" =
               all(data[["Design finding"]] == "Check differences before choosing a source."))
   new_choices <- run(choices, review = design)[1L]
+  pending_sheet <- read_csv(choices)
+  stopifnot(all(c(entry_fields, "Evidence") %in% names(pending_sheet)),
+            all(unlist(pending_sheet[c(entry_fields, "Evidence")]) == ""))
   current <- report()
   for (i in seq_along(gap_columns)) {
     data[[gap_csv_columns[i]]] <- formatC(current[[gap_columns[i]]], width = 1L,

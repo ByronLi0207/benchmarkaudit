@@ -281,6 +281,8 @@ for each period, state, indicator and universe. Write periods as `YYYY-MM`
 or dates as `YYYY-MM-DD`, `YYYY/MM/DD` or US `MM/DD/YYYY`. Equivalent dates
 match and the output keeps the state's original keys. Quote numbers with
 thousands separators, such as `"1,250"`.
+Standard headers take precedence over their aliases. When a standard header
+is absent, keep only one of its aliases.
 
 In the state table, set `COUNTY_CALIBRATED` to `yes`, `no` or `unknown`
 for calibration to the same state estimate. Set `COUNTY_ERROR_ASSUMPTION`
@@ -527,7 +529,7 @@ Wrote choices.csv
 ```
 
 Keep the group keys and reviewed input stamp. When using Excel, import the
-period and FIPS columns as Text and save as CSV UTF-8. Add columns named
+period and FIPS columns as Text and save as CSV UTF-8. Fill in the columns
 `source`, `Reviewer`, `Confirmed on` and `Input version`. For the seven rows
 that say `Confirm the published state source.`, enter `published state`,
 `Example reviewer`, `2026-01-31` and `Synthetic poverty v1` in those columns.
@@ -556,6 +558,39 @@ For any Markdown release with source choices, `--title` sets the heading and
 `--state-names` reads a CSV with `STATEFP` and `STATE_NAME`. A mapped state
 shows its name with its original FIPS, such as `Texas (48)`. A state missing
 from the map displays its original FIPS.
+
+### Keep the original ACS headers in a review export
+
+To audit the bundled Delaware B17001 poverty counts, run this in an empty
+folder with the package installed. The export keeps `ESTIMATE` and `MOE`
+alongside the standard count and margin columns.
+
+```r
+library(benchmarkaudit)
+acs <- read.csv(system.file("extdata", "acs_b17001.csv", package = "benchmarkaudit"))
+poverty <- subset(acs, measure == "below_poverty")
+reps <- poverty[sprintf("rep%02d", 1:80)]
+names(reps) <- paste0("Var_Rep", 1:80)
+export <- cbind(data.frame(
+  PERIOD = "2024-12", STATEFP = "10", GEOID = poverty$geoid,
+  INDICATOR = "Below poverty threshold", UNIVERSE = "People with poverty status determined",
+  ESTIMATE = poverty$estimate, MOE = poverty$moe,
+  ESTIMATE_N = poverty$estimate, MOE90_N = poverty$moe
+), reps)
+write.csv(export[poverty$level == "county", ], "counties.csv", row.names = FALSE)
+write.csv(export[poverty$level == "state", ], "states.csv", row.names = FALSE)
+audit_month("counties.csv", "states.csv", "design.csv", replicates = TRUE)
+audit_month("counties.csv", "states.csv", "choices.csv", review = "design.csv", replicates = TRUE)
+cat(readLines("choices.csv", n = 1), "\n", sep = "")
+```
+
+```text
+1 of 1 groups can use the published state estimate with no precision gain. 0 need design review.
+Wrote design.csv
+1 group needs a source choice. 0 have open design checks.
+Wrote choices.csv
+"Release period","State FIPS","State GEOID","Measure","Population","Published people","State 90% margin (people)","Next step","Evidence","source","Reviewer","Confirmed on","Input version","Reviewed inputs (MD5)"
+```
 
 ## Use a regional model with a prior
 
