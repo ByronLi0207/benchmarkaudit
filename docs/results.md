@@ -69,7 +69,9 @@ over aliases such as `Region`, `Standard error`, `CV %`, and paired `Low CI`
 and `High CI` columns. A `CV %` value such as `2.5` or `2.5%` means 2.5% of the
 absolute estimate, and a bare `CV` value is a fraction. For symmetric normal
 limits, set `ci_level` to the input interval's confidence level if it differs
-from 95%. The report names the columns it used and ignores extra columns.
+from 95%. Limits must bracket the estimate and be symmetric at the precision
+shown in the CSV. For asymmetric limits, supply the published standard error.
+The report names the columns it used and ignores extra columns.
 
 Save this four-region export as `survey-export.csv`.
 

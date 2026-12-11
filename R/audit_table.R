@@ -89,7 +89,8 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
   if (!is.na(malformed)) {
     audit_table_error(csv_line(line_numbers[malformed]),
                       length(fields[[malformed]]) + 1L,
-                      "invalid CSV quoting; each record must fit on one line")
+                      paste("invalid CSV quoting; close quoted fields on the same line",
+                            "and double quotes inside a quoted field"))
   }
   trim_tokens <- function(record) trim_audit_field(sub(",$", "", record))
   decode <- function(values) gsub('""', '"', sub('^"(.*)"$', '\\1', values), fixed = TRUE)
@@ -132,7 +133,8 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
   list(data = data, header = csv_line(line_numbers[1L]), rows = csv_line(line_numbers[-1L]))
 }
 
-audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
+audit_table_numbers <- function(values, rows, column, nonnegative = FALSE,
+                                range_hint = "rescale the input values") {
   if (is.factor(values)) values <- as.character(values)
   text <- is.character(values) && is.null(dim(values))
   if (text) values <- trim_audit_field(values)
@@ -143,6 +145,10 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
     well_formed <- grepl(pattern, values, perl = TRUE)
     values[!well_formed] <- NA_character_
     values <- suppressWarnings(as.numeric(gsub(",", "", values, fixed = TRUE)))
+    rounded_to_zero <- which(values == 0)
+    out_of_range <- is.infinite(values)
+    out_of_range[rounded_to_zero] <- grepl("[1-9]", sub("[eE].*$", "", original[rounded_to_zero]))
+    values[out_of_range] <- NA_real_
   }
   if (!is.numeric(values) || is.complex(values) || !is.null(dim(values))) {
     values <- rep(NA_real_, length(rows))
@@ -152,7 +158,9 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
   if (any(invalid)) {
     row <- which(invalid)[1L]
     detail <- if (nonnegative) "enter a finite, nonnegative number" else "enter a finite number"
-    if (text && !well_formed[row] && grepl(",", original[row], fixed = TRUE)) {
+    if (text && out_of_range[row]) {
+      detail <- paste("number is out of numeric range;", range_hint)
+    } else if (text && !well_formed[row] && grepl(",", original[row], fixed = TRUE)) {
       value <- original[row]
       example <- if (grepl("^[+-]?[0-9]+,[0-9]+(?:[eE][+-]?[0-9]+)?$", value, perl = TRUE)) {
         sub(",", ".", value, fixed = TRUE)
@@ -165,6 +173,9 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE) {
     } else if (is.atomic(original) && is.null(dim(original)) &&
         (is.na(original[row]) || (text && ascii_toupper(original[row]) %in% c("", "NA", "N/A")))) {
       detail <- paste0("value is missing; ", detail)
+    } else if (text && !well_formed[row]) {
+      detail <- paste0(detail, "; remove spaces within numbers and use a decimal point ",
+                       "and a plain hyphen (-) for negative values")
     }
     audit_table_error(rows[row], column, detail)
   }
@@ -192,15 +203,28 @@ moe_to_se <- function(moe, level = 0.90) {
   se
 }
 
-regional_columns <- function(input, columns) {
+regional_columns <- function(input, headers, data_frame) {
+  columns <- ascii_tolower(gsub("\\h+", " ", headers, perl = TRUE))
+  if (data_frame) {
+    # read.csv() can append a numeric suffix to a duplicate name.
+    bases <- sub("\\.[1-9][0-9]*$", "", headers)
+    base_position <- match(bases, headers, nomatch = length(headers) + 1L)
+    repaired <- headers != bases & base_position < seq_along(headers)
+    columns[repaired] <- columns[base_position[repaired]]
+  }
+  references <- function(matches) paste0(sQuote(headers[matches], q = FALSE), " (", matches, ")")
   aliases <- function(labels) {
     spellings <- c(labels, chartr(" ", "_", labels), chartr(" ", "-", labels), make.names(labels))
     which(columns %in% spellings)
   }
   single <- function(matches, field) {
     if (length(matches) > 1L) {
-      label <- sQuote(field, q = FALSE)
-      audit_table_error(input$header, label, paste0("duplicate column; keep one ", label, " column"))
+      labels <- paste(references(matches), collapse = " and ")
+      exact <- all(columns[matches] == field)
+      column <- if (exact) sQuote(field, q = FALSE) else labels
+      detail <- if (exact) paste("duplicate column matches at", labels) else "duplicate column matches"
+      audit_table_error(input$header, column,
+                        paste0(detail, "; keep one column or rename the others"))
     }
     matches
   }
@@ -229,25 +253,28 @@ regional_columns <- function(input, columns) {
       ci = if (length(lower) && length(upper)) c(lower, upper)
     ))
     if (length(uncertainty) > 1L) {
-      labels <- sQuote(names(input$data)[unlist(uncertainty)], q = FALSE)
-      audit_table_error(input$header, "'se'",
-                        paste0("ambiguous uncertainty columns ", paste(labels, collapse = ", "),
-                               "; supply 'se' or 'moe' to choose a source"))
+      labels <- paste(references(sort(unlist(uncertainty))), collapse = ", ")
+      audit_table_error(input$header, labels,
+                        paste("ambiguous uncertainty columns; keep one uncertainty source",
+                              "or rename the chosen standard error to 'se' or margin of error to 'moe'"))
     }
     if (!length(uncertainty) && (length(lower) || length(upper))) {
-      audit_table_error(input$header, "'CI'", "supply both lower and upper confidence limits")
+      missing <- if (length(lower)) "'High CI'" else "'Low CI'"
+      audit_table_error(input$header, paste(references(c(lower, upper)), collapse = ", "),
+                        paste("supply both lower and upper confidence limits; add a", missing, "column"))
     }
   }
   if (!length(estimate) && !length(uncertainty)) {
-    stop(input$header, ": required columns are missing. Use 'estimate' for estimates and either ",
-         "'se' or 'moe' for uncertainty.", call. = FALSE)
+    audit_table_error(input$header, "'estimate'",
+                      paste("required columns are missing; add 'estimate' or 'Point Estimate', and either 'se' or 'moe',",
+                            "'Standard error', a CV column, or both confidence limits"))
   }
   if (!length(estimate)) {
     audit_table_error(input$header, "'estimate'", "required column is missing; add an 'estimate' column")
   }
   if (!length(uncertainty)) {
     audit_table_error(input$header, "'se'",
-                      paste("required column is missing; add an 'se' or 'moe' column,",
+                      paste("required column is missing; add an 'se', 'moe', or 'Standard error' column,",
                             "a CV column, or both confidence limits"))
   }
 
@@ -260,21 +287,50 @@ regional_columns <- function(input, columns) {
   c(area = area, estimate = estimate, selected)
 }
 
+reported_unit <- function(values) {
+  if (is.factor(values)) values <- as.character(values)
+  if (!is.character(values)) return(0)
+  values <- trim_audit_field(values)
+  exponent <- ifelse(grepl("[eE]", values), sub("^.*[eE]", "", values), "0")
+  mantissa <- sub("[eE].*$", "", values)
+  decimals <- nchar(sub("^[^.]*\\.?", "", mantissa))
+  10^(as.numeric(exponent) - decimals)
+}
+
 regional_standard_errors <- function(input, selected, labels, estimates, moe_level, ci_level) {
   field <- setdiff(names(selected), c("area", "estimate"))[1L]
-  numbers <- function(field, nonnegative = FALSE, values = input$data[[selected[[field]]]]) {
-    audit_table_numbers(values, input$rows, sQuote(labels[[field]], q = FALSE), nonnegative)
+  numbers <- function(field, nonnegative = FALSE, values = input$data[[selected[[field]]]], ...) {
+    audit_table_numbers(values, input$rows, sQuote(labels[[field]], q = FALSE), nonnegative, ...)
   }
   if (field == "ci_lower") {
     lower <- numbers("ci_lower")
     upper <- numbers("ci_upper")
+    limit_columns <- paste(sQuote(labels[c("ci_lower", "ci_upper")], q = FALSE), collapse = " and ")
     invalid <- which(lower > estimates | upper < estimates)[1L]
     if (!is.na(invalid)) {
-      audit_table_error(input$rows[invalid],
-                        paste(sQuote(labels[c("ci_lower", "ci_upper")], q = FALSE), collapse = " and "),
+      audit_table_error(input$rows[invalid], limit_columns,
                         "confidence limits must bracket the estimate")
     }
-    errors <- ((upper - lower) / 2) / moe_cutoff(ci_level, "ci_level")
+    difference <- abs((estimates - lower) - (upper - estimates))
+    roundoff <- (2 * .Machine$double.eps) * pmax(abs(lower), abs(estimates), abs(upper))
+    check <- which(difference > roundoff)
+    if (length(check)) {
+      unit <- function(field) reported_unit(input$data[[selected[[field]]]][check])
+      # Each displayed value may differ from its exact value by half a unit.
+      # The estimate contributes twice to the difference of the half-widths.
+      allowance <- unit("estimate") + unit("ci_lower") / 2 + unit("ci_upper") / 2
+      invalid <- check[which(difference[check] > allowance + roundoff[check])[1L]]
+      if (!is.na(invalid)) {
+        audit_table_error(input$rows[invalid], limit_columns,
+                          paste("confidence limits must be symmetric around the estimate;",
+                                "supply a standard error instead or export symmetric normal limits"))
+      }
+    }
+    width <- upper - lower
+    cutoff <- moe_cutoff(ci_level, "ci_level")
+    errors <- width / (2 * cutoff)
+    overflow <- !is.finite(width)
+    errors[overflow] <- (upper[overflow] / 2 - lower[overflow] / 2) / cutoff
   } else if (field %in% c("cv", "cv_percent")) {
     values <- input$data[[selected[[field]]]]
     if (is.factor(values)) values <- as.character(values)
@@ -284,20 +340,25 @@ regional_standard_errors <- function(input, selected, labels, estimates, moe_lev
       percentage <- percentage | grepl("%$", values)
       values <- sub("%$", "", values)
     }
-    cv <- numbers(field, nonnegative = TRUE, values = values)
+    cv <- numbers(field, nonnegative = TRUE, values = values,
+                  range_hint = "provide standard errors in an 'se' column")
     invalid <- which(estimates == 0)[1L]
     if (!is.na(invalid)) {
       audit_table_error(input$rows[invalid], sQuote(labels[[field]], q = FALSE),
                         "a CV requires a nonzero estimate; supply a standard error instead")
     }
     errors <- abs(estimates) * (cv / ifelse(percentage, 100, 1))
+    # Divide the estimate first when dividing the CV would lose precision.
+    tiny <- percentage & cv < 100 * .Machine$double.xmin
+    errors[tiny] <- (abs(estimates[tiny]) / 100) * cv[tiny]
   } else {
     errors <- numbers(field, nonnegative = TRUE)
     if (field == "moe") errors <- errors / moe_cutoff(moe_level, "moe_level")
   }
   invalid <- which(!is.finite(errors))[1L]
   if (!is.na(invalid)) {
-    audit_table_error(input$rows[invalid], sQuote(labels[[field]], q = FALSE),
+    column <- if (field == "ci_lower") limit_columns else sQuote(labels[[field]], q = FALSE)
+    audit_table_error(input$rows[invalid], column,
                       "converted standard error is out of numeric range; rescale the input values")
   }
   errors
@@ -322,10 +383,9 @@ audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.
   }
 
   headers <- trim_audit_field(sub("^\ufeff", "", names(input$data)))
-  columns <- ascii_tolower(headers)
-  selected <- regional_columns(input, columns)
+  selected <- regional_columns(input, headers, is.data.frame(regions))
   labels <- stats::setNames(headers[selected], names(selected))
-  if (all(columns[selected] %in% c("area", "estimate", "se", "moe"))) labels[] <- names(selected)
+  if (all(ascii_tolower(labels) %in% c("area", "estimate", "se", "moe"))) labels[] <- names(selected)
   uncertainty <- names(selected)[!names(selected) %in% c("area", "estimate")][1L]
   uncertainty_column <- sQuote(labels[[uncertainty]], q = FALSE)
   if (!nrow(input$data)) {

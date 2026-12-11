@@ -24,8 +24,10 @@ audit_row(x, units = NA_character_, design = NULL)
   positive value.
   Optional \code{area} identifiers must be nonempty and unique after trimming
   spaces and applying Unicode NFC. \code{Region} is an alias for \code{area}.
-  Column names are matched without case or surrounding spaces. Other columns
-  are ignored.}
+  Column names are matched without case or surrounding spaces, and aliases
+  allow repeated horizontal spaces. Other columns are ignored. If an import
+  appends a suffix such as \code{.1} to a matching data frame column, pass the
+  original CSV to check the headers or rename the unrelated column.}
   \item{benchmark}{An estimate of the sum of the same regions, in the same units.}
   \item{benchmark_se}{Positive standard error of the benchmark. If given a
   benchmark margin of error, convert it with \code{moe_to_se()}.}
@@ -70,7 +72,10 @@ For CVs, multiply the fractional CV by the absolute estimate. In \code{CV},
 bare values are fractions. In \code{CV \%}, bare values are percentages, and
 either column accepts a trailing percent sign. For symmetric normal confidence
 limits, divide the full width by twice the normal quantile calculated at
-\code{ci_level}. Supply one uncertainty source when using aliases.
+\code{ci_level}. The limits must bracket the estimate and be symmetric around
+it, allowing for rounding at the precision shown in text fields. For
+asymmetric limits, supply the published standard error. Supply one uncertainty
+source when using aliases.
 
 Regional sampling errors are modeled as jointly normal and uncorrelated with
 one another. The local estimate is the direct sum without shrinkage, and its
