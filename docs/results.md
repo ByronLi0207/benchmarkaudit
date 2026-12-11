@@ -417,6 +417,94 @@ four signoff fields to an existing source choices CSV. Give a full date for
 each selected row and a version label covering both input files. For an
 ordinary release, pass the filled choices sheet to the regular release command.
 
+## Check a monthly release with ACS replicates
+
+Use the local county and state CSVs from the same ACS release. Keep every
+county in the state for each measure and use the same measure and population
+on both sides. Use the monthly keys `PERIOD`, `STATEFP`, `GEOID`, `INDICATOR`
+and `UNIVERSE`. Keep the original GEOIDs, `ESTIMATE`, `MOE` and
+`Var_Rep1` through `Var_Rep80`. `ESTIMATE_N` and `MOE90_N` also work.
+When preparing ACS exports, map each selected `ORDER` to the same
+`INDICATOR` in both files. Enter the release period and universe and carry
+the original two-digit state FIPS into `STATEFP`. The five state model
+design fields are optional in replicate mode.
+
+If you need the original files, download and extract the county and state
+tables from the [Census variance replicate estimates page](https://www.census.gov/programs-surveys/acs/data/variance-tables.html).
+
+Run from a local checkout with the package installed. This example uses
+synthetic poverty counts and margins in people. It has 96 county rows and
+eight state rows across four state codes and two B17001-style measures.
+
+```sh
+Rscript --vanilla examples/review-month.R --replicates examples/replicate-poverty-counties.csv examples/replicate-poverty-states.csv design.csv
+```
+
+```text
+7 of 8 groups can use the published state estimate with no precision gain. 1 needs design review.
+Wrote design.csv
+```
+
+Use `design.md` for the same check as a compact table to send to a colleague.
+Here are the below-poverty rows for two of the states.
+
+| PERIOD | STATEFP | GEOID | INDICATOR | UNIVERSE | Design finding | County count and design margin | State count and design margin | Published state margin | Largest replicate gap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-01 | 35 | 0400000US35 | Below poverty threshold | People with poverty status determined | Check differences before choosing a source. | 26,610 +/- 532.98 | 26,610 +/- 533.67 | 534 | 16 |
+| 2026-01 | 48 | 0400000US48 | Below poverty threshold | People with poverty status determined | Use published state estimate. Combining adds no precision. | 29,490 +/- 572.46 | 29,490 +/- 572.46 | 572 | 0 |
+
+The county calculation sums counts and then sums each of the 80 replicate
+columns. The 90% design margin is
+`1.645 * sqrt((4 / 80) * sum((replicate - count)^2))`.
+Counts, gaps, and margins are in people.
+The no-gain finding requires exact agreement in the full count and all
+80 replicates, positive counts and margins, and a published state margin
+within half a person of the state design margin. For a zero count, follow
+the survey's special-case margin guidance. For a difference, check the
+geographic coverage, measure, and release before choosing a source.
+[Census calculation and zero-count guidance](https://www2.census.gov/programs-surveys/acs/replicate_estimates/2024/documentation/5-year/2020-2024_Variance_Replicate_Table_Documentation.pdf#page=4)
+
+Use the design CSV as the review input for the existing source choices command.
+
+```sh
+Rscript --vanilla examples/review-month.R --replicates --selection examples/replicate-poverty-counties.csv examples/replicate-poverty-states.csv design.csv choices.csv
+```
+
+```text
+8 groups need a source choice. 1 has an open design check.
+Wrote choices.csv
+```
+
+Keep the group keys and reviewed input stamp. When using Excel, import the
+period and FIPS columns as Text and save as CSV UTF-8. Add columns named
+`source`, `Reviewer`, `Confirmed on` and `Input version`. For the seven rows
+that say `Confirm the published state source.`, enter `published state`,
+`Example reviewer`, `2026-01-31` and `Synthetic poverty v1` in those columns.
+Keep the supplied evidence. Leave the source blank for the row with an open
+check. Add your own evidence if you later sign off that row.
+
+```sh
+Rscript --vanilla examples/review-month.R --replicates --signed --state-names examples/replicate-state-names.csv --title "Monthly poverty brief" examples/replicate-poverty-counties.csv examples/replicate-poverty-states.csv choices.csv release.md
+```
+
+```text
+7 of 8 groups ready to publish. 1 need review.
+Wrote release.md
+```
+
+The signed brief keeps the published 90% margin and the replicate evidence.
+It lists open checks for pending groups. Use `release.csv` for an archive
+with the input stamp.
+
+| Release period | State FIPS | State GEOID | Measure | Population | Release status | Source | People | Uncertainty | Next step | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-01 | Texas (48) | 0400000US48 | Below poverty threshold | People with poverty status determined | Ready to publish | Published state | 29,490 | Margin +/- 572 |  | The county sum matches the state estimate and all 80 replicates. Combining adds no precision. |
+
+For any Markdown release with source choices, `--title` sets the heading and
+`--state-names` reads a CSV with `STATEFP` and `STATE_NAME`. A mapped state
+shows its name with its original FIPS, such as `Texas (48)`. A state missing
+from the map displays its original FIPS.
+
 ## Use a regional model with a prior
 
 Use `cchs_example()` to load a regional model with a Gaussian prior and a full

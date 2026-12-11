@@ -2,7 +2,8 @@
 \alias{audit_month}
 \title{Review a Monthly Health Release}
 \usage{
-audit_month(counties, states, output, sources = NULL, review = NULL, signoff = FALSE)
+audit_month(counties, states, output, sources = NULL, review = NULL, signoff = FALSE,
+            replicates = FALSE, state_names = NULL, title = NULL)
 }
 \arguments{
   \item{counties}{Path to a UTF-8 CSV with one row per county and group.}
@@ -16,6 +17,12 @@ audit_month(counties, states, output, sources = NULL, review = NULL, signoff = F
   Supply it instead of \code{sources} to make a source choices table.}
   \item{signoff}{Set to \code{TRUE} with \code{sources} to require signoff
   fields for each selected source and record them in the release.}
+  \item{replicates}{Set to \code{TRUE} for matched ACS variance replicate counts
+  in both inputs. Use the same setting for review, source choices and release.}
+  \item{state_names}{Optional path to a UTF-8 CSV with \code{STATEFP} and
+  \code{STATE_NAME}. A Markdown release displays the name with its original FIPS
+  key. An unmapped key appears on its own.}
+  \item{title}{Optional one-line title for a Markdown release.}
 }
 \description{
 Compare county sums with state health estimates in people. Record the model
@@ -73,13 +80,30 @@ date and a version label for the county and state files. When the source
 choices file includes reviewed input checksums, they must match both input
 files. The signed Markdown keeps shared signoff fields and file checksums
 above the table. The signed CSV includes each selected row's signoff fields
-and gives the input checksums once. The signed CSV omits unused columns.
+and gives the input checksums once. The signed CSV keeps the same columns
+when signoff fields are blank.
 
 Monthly inputs also accept \code{release_month}, \code{state_fips},
 \code{county_fips} (or \code{state_geoid} in the state file), \code{measure},
 \code{population}, \code{count_people} and \code{margin90_people} for the seven
 common monthly columns in the same order. The source table accepts the same
 group key aliases. Use a header-only source file when all groups are pending.
+
+With \code{replicates = TRUE}, use \code{Var_Rep1} through \code{Var_Rep80}
+in both inputs. The count and margin columns also accept \code{ESTIMATE}
+and \code{MOE}. The five state model design fields are optional. For each
+group the county count and each county replicate column are summed. The
+90\% design margin uses the ACS variance factor 4/80 and multiplier 1.645.
+The report recommends the published state estimate when the two full
+estimates and all 80 replicates agree, the estimates and margins are
+positive, and the published and design state margins agree within 0.5 people.
+For other groups the report gives a check to complete.
+
+When using a replicate review CSV to write source choices, add \code{source}
+to the resulting CSV and fill in the signoff fields to confirm selected rows.
+Use \code{published state} or leave the source blank. The signed release
+keeps the original published margin and includes the design finding as evidence
+when the replicates support that source. Replicate CSVs omit unused columns.
 }
 \value{
 Invisibly returns a data frame with one row per group in state file order.

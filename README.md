@@ -72,7 +72,7 @@ Run these from the root of a clone after installing the package.
 | [Texas uninsured count case](docs/case-sahie-texas.md#prepare-the-input) | `Rscript --vanilla -e 'library(benchmarkaudit); x <- read.csv("examples/sahie-texas.csv", colClasses = c(area = "character")); s <- x$area == "48000"; print(audit_table(x[!s, ], x$estimate[s], moe_to_se(x$moe[s]), radius = 1))'` |
 
 The [usage guide](docs/results.md) gives the full commands, outputs, and model assumptions.
-See the [release export](docs/results.md#prepare-a-monthly-table-for-publication) for a Markdown handoff with [review steps and evidence](docs/results.md#hand-off-review-steps-and-evidence) and a [source choices sheet with signoff](docs/results.md#fill-in-source-choices-and-record-signoff).
+See the [release export](docs/results.md#prepare-a-monthly-table-for-publication) for a Markdown handoff with [review steps and evidence](docs/results.md#hand-off-review-steps-and-evidence) and a [source choices sheet with signoff](docs/results.md#fill-in-source-choices-and-record-signoff), or [check a monthly release with ACS replicates](docs/results.md#check-a-monthly-release-with-acs-replicates).
 
 ## Tests
 

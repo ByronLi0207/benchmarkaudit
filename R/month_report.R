@@ -60,7 +60,8 @@ write_month_report <- function(report, output, csv, release_inputs = NULL, hando
   }
 }
 
-audit_month <- function(counties, states, output, sources = NULL, review = NULL, signoff = FALSE) {
+audit_month <- function(counties, states, output, sources = NULL, review = NULL, signoff = FALSE,
+                        replicates = FALSE, state_names = NULL, title = NULL) {
   if (!is.character(output) || length(output) != 1L || is.na(output) ||
       !grepl("\\.(csv|md)$", ascii_tolower(output))) {
     stop("Give the output file a .csv or .md extension.", call. = FALSE)
@@ -82,10 +83,31 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
       (signoff && is.null(sources))) {
     stop("Use signoff = TRUE with a source choices CSV file.", call. = FALSE)
   }
+  if (!is.logical(replicates) || length(replicates) != 1L || is.na(replicates)) {
+    stop("Set replicates to TRUE or FALSE.", call. = FALSE)
+  }
+  csv <- endsWith(ascii_tolower(output), ".csv")
+  if ((!is.null(state_names) || !is.null(title)) && (csv || is.null(sources))) {
+    stop("Use state_names and title only for a Markdown release with a source choices CSV file.",
+         call. = FALSE)
+  }
+  if (!is.null(state_names) && (!is.character(state_names) || length(state_names) != 1L ||
+                                is.na(state_names) || !nzchar(trim_audit_field(state_names)))) {
+    stop("Give state_names as the path to one CSV file.", call. = FALSE)
+  }
+  if (!is.null(title) && (!is.character(title) || length(title) != 1L || is.na(title) ||
+                         grepl("[\r\n]", title) || !nzchar(trim_audit_field(title)))) {
+    stop("Give title as one nonblank line of text.", call. = FALSE)
+  }
+  paths <- c(counties, states, sources, review)
+  if (file.exists(output) &&
+      normalizePath(output) %in% normalizePath(c(paths, state_names), mustWork = FALSE)) {
+    stop("Choose an output file that differs from the input files.", call. = FALSE)
+  }
   track_inputs <- !is.null(review) || signoff
   data_paths <- c(counties, states)
   checksums <- if (track_inputs) month_input_md5(data_paths)
-  input <- read_month_inputs(counties, states)
+  input <- if (replicates) read_month_replicates(counties, states) else read_month_inputs(counties, states)
   if (track_inputs) {
     changed <- match(FALSE, checksums == month_input_md5(data_paths))
     if (!is.na(changed)) {
@@ -96,9 +118,9 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
   selection <- if (!is.null(sources)) {
     read_month_sources(sources, input$state, states, signoff, checksums)
   }
-  paths <- c(counties, states, sources, review)
-  if (file.exists(output) && normalizePath(output) %in% normalizePath(paths, mustWork = FALSE)) {
-    stop("Choose an output file that differs from the input files.", call. = FALSE)
+  if (replicates) {
+    return(finish_month_replicates(input, output, csv, paths, review, selection, signoff, checksums,
+                                   state_names, title))
   }
   county <- input$county
   state <- input$state
@@ -148,7 +170,6 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
     ))
   })
   report <- do.call(rbind, rows)
-  csv <- endsWith(ascii_tolower(output), ".csv")
   if (!is.null(review)) {
     check_month_review(review, report, state$key)
     choices <- month_choices(report, state$data)
@@ -162,17 +183,12 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
   }
   if (!is.null(selection)) {
     release <- month_release(report, state$data, selection)
-    if (signoff) {
-      if (csv) {
-        release <- add_month_input_stamp(release, checksums)
-      } else {
-        handoff <- month_release_markdown(release, paths, signoff = TRUE, checksums = checksums)
-        handoff$title <- "# Monthly health release"
-      }
-      write_month_report(release, output, csv, release_inputs = paths, handoff = handoff)
-    } else {
-      write_month_report(release, output, csv, release_inputs = paths)
+    if (signoff && csv) release <- add_month_input_stamp(release, checksums)
+    handoff <- if (!csv) {
+      month_release_markdown(release, paths, signoff = signoff, checksums = checksums,
+                             state_names = state_names, title = title)
     }
+    write_month_report(release, output, csv, release_inputs = paths, handoff = handoff)
     ready <- sum(release[["Release status"]] == "Ready to publish")
     cat(ready, " of ", nrow(release), " groups ready to publish. ", nrow(release) - ready,
         " need review.\nWrote ", output, "\n", sep = "")
@@ -184,4 +200,79 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
   cat(sum(pending), " of ", nrow(report), " groups need review.\n", sep = "")
   cat("Wrote ", output, "\n", sep = "")
   invisible(report)
+}
+
+finish_month_replicates <- function(input, output, csv, paths, review, selection, signoff, checksums,
+                                    state_names, title) {
+  report <- month_replicate_report(input)
+  csv_report <- report
+  numeric_fields <- vapply(csv_report, is.numeric, logical(1))
+  names(csv_report)[numeric_fields] <- paste0(names(csv_report)[numeric_fields], " (people)")
+  clear <- report[["Design finding"]] == month_replicate_adoption
+  pending <- sum(!clear)
+  steps <- ifelse(clear, "Confirm the published state source.", report[["Design finding"]])
+  evidence <- ifelse(clear,
+                     "The county sum matches the state estimate and all 80 replicates. Combining adds no precision.",
+                     "")
+  notes <- c("Counts, gaps and 90% margins of error are in people.",
+             "Design margins use 80 ACS replicates, a variance factor of 4/80 and a margin multiplier of 1.645.",
+             "The published state margin must agree within 0.5 people for the published-state recommendation.",
+             paste0("Input files: ", paste(basename(paths), collapse = ", "), "."))
+  package <- environment(audit_month)
+  if (isNamespace(package)) notes <- c(notes, paste0("benchmarkaudit version ", getNamespaceVersion(package), "."))
+  keys <- c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE")
+  if (!is.null(review)) {
+    check_month_review(review, csv_report, input$state$key)
+    choices <- report[keys]
+    names(choices) <- c("Release period", "State FIPS", "State GEOID", "Measure", "Population")
+    choices[["Published people"]] <- report[["State estimate"]]
+    choices[["State 90% margin (people)"]] <- report[["Published state margin"]]
+    choices[["Next step"]] <- steps
+    choices$Evidence <- evidence
+    table <- choices
+    if (!any(nzchar(evidence))) table$Evidence <- NULL
+    names(table)[names(table) == "State 90% margin (people)"] <- "State margin"
+    handoff <- list(title = "# Monthly source choices", table = table, notes = notes)
+    choices <- add_month_input_stamp(choices, checksums)
+    write_month_report(choices, output, csv, handoff = handoff)
+    cat(nrow(choices), if (nrow(choices) == 1L) " group needs" else " groups need",
+        " a source choice. ", pending, if (pending == 1L) " has an open design check." else " have open design checks.",
+        "\nWrote ", output, "\n", sep = "")
+    return(invisible(choices))
+  }
+  if (!is.null(selection)) {
+    add_evidence <- clear & !nzchar(selection$evidence)
+    selection$evidence[add_evidence] <- evidence[add_evidence]
+    combine <- clear & selection$evidence != evidence
+    selection$evidence[combine] <- paste(evidence[combine], selection$evidence[combine])
+    release <- month_release(report, input$state$data, selection, design_checks = steps)
+    if (signoff && csv) release <- add_month_input_stamp(release, checksums)
+    handoff <- if (!csv) {
+      month_release_markdown(release, paths, signoff = signoff,
+                             state_names = state_names, title = title, show_geoid = TRUE)
+    }
+    write_month_report(release, output, csv, handoff = handoff)
+    ready <- sum(release[["Release status"]] == "Ready to publish")
+    cat(ready, " of ", nrow(release), " groups ready to publish. ", nrow(release) - ready,
+        " need review.\nWrote ", output, "\n", sep = "")
+    return(invisible(release))
+  }
+  table <- report[c(keys, "Design finding")]
+  for (label in c("County", "State")) {
+    estimate <- if (label == "County") "County sum" else "State estimate"
+    counts <- format(report[[estimate]], digits = 15L, trim = TRUE, scientific = FALSE,
+                     big.mark = ",", decimal.mark = ".", drop0trailing = TRUE)
+    margins <- formatC(report[[paste(label, "design margin")]], format = "f", digits = 2L,
+                       big.mark = ",", decimal.mark = ".")
+    table[[paste(label, "count and design margin")]] <-
+      paste(counts, "+/-", trim_audit_field(margins))
+  }
+  table[["Published state margin"]] <- report[["Published state margin"]]
+  table[["Largest replicate gap"]] <- report[["Largest replicate gap"]]
+  handoff <- list(title = "# Monthly replicate review", table = table, notes = notes)
+  write_month_report(csv_report, output, csv, handoff = handoff)
+  cat(sum(clear), " of ", nrow(report), " groups can use the published state estimate with no precision gain. ",
+      pending, if (pending == 1L) " needs design review." else " need design review.",
+      "\nWrote ", output, "\n", sep = "")
+  invisible(csv_report)
 }

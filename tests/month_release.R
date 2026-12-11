@@ -100,6 +100,73 @@ check_month_release <- function() {
             any(grepl(" | 2,010 | 95% interval", table, fixed = TRUE)),
             any(grepl("Caf\u00e9 \\| care", table, fixed = TRUE)))
 
+  state_names <- file.path(folder, "state-names.csv")
+  name_header <- "\ufeff state_fips , state name "
+  write_names <- function(rows) {
+    writeLines(enc2utf8(c(name_header, rows)), state_names, useBytes = TRUE)
+  }
+  write_names(c('"01","Caf\u00e9 | West"', "", "02,East"))
+  write_custom_release <- function() {
+    invisible(capture.output(result <- audit_month(counties, states, markdown, sources = sources,
+                                                   state_names = state_names,
+                                                   title = " Poverty & care #1 ")))
+    result
+  }
+  expected_release <- write_custom_release()
+  expected_markdown <- read_bytes(markdown)
+  # Load the mapping helpers before changing locale. The installed package
+  # library path itself may contain characters outside the C locale.
+  original_locale <- Sys.getlocale("LC_CTYPE")
+  Sys.setlocale("LC_CTYPE", "C")
+  custom_release <- tryCatch(write_custom_release(), finally = Sys.setlocale("LC_CTYPE", original_locale))
+  custom <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(identical(custom_release, expected_release), identical(read_bytes(markdown), expected_markdown),
+            custom[1L] == "# Poverty &amp; care \\#1",
+            sum(custom == "State names come from state-names.csv.") == 1L,
+            sum(grepl("| Caf\u00e9 \\| West (01) |", custom, fixed = TRUE)) == 4L,
+            identical(custom_release[["State FIPS"]], report[["State FIPS"]]))
+
+  write_names("02,East")
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources,
+                                      state_names = state_names)))
+  fallback <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(fallback[1L] == "# Monthly health release",
+            identical(fallback[startsWith(fallback, "|")], table))
+  invisible(capture.output(audit_month(counties, states, markdown, sources = sources,
+                                      title = "Poverty briefing")))
+  title_only <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(title_only[1L] == "# Poverty briefing", identical(title_only[-1L], rendered[-1L]))
+
+  write_names(c("01,First", "", "01,Second"))
+  error <- tryCatch(audit_month(counties, states, markdown, sources = sources, state_names = state_names),
+                    error = identity)
+  stopifnot(inherits(error, "error"),
+            grepl(paste0(normalize_slashes(state_names), ", line 4, column 'state_fips'"),
+                  normalize_slashes(conditionMessage(error)), fixed = TRUE),
+            grepl("keep one name per state FIPS key", conditionMessage(error), fixed = TRUE),
+            identical(readLines(markdown, encoding = "UTF-8"), title_only))
+
+  error <- tryCatch(audit_month(counties, states, csv, sources = sources, state_names = state_names),
+                    error = identity)
+  stopifnot(inherits(error, "error"), grepl("only for a Markdown release", conditionMessage(error), fixed = TRUE),
+            identical(read_release(csv), report))
+  error <- tryCatch(audit_month(counties, states, markdown, sources = sources, title = "Poverty\nbriefing"),
+                    error = identity)
+  stopifnot(inherits(error, "error"), grepl("one nonblank line", conditionMessage(error), fixed = TRUE),
+            identical(readLines(markdown, encoding = "UTF-8"), title_only))
+
+  write_names("01,West")
+  signed_sources <- file.path(folder, "signed-sources.csv")
+  writeLines(c(paste0(source_header, ",Evidence,Reviewer,Confirmed on,Input version"),
+               "2026-11,01,Uninsured,Under 65,published state,Design review,Reviewer 01,2026-12-01,Synthetic v1"),
+             signed_sources)
+  invisible(capture.output(audit_month(counties, states, markdown, sources = signed_sources, signoff = TRUE,
+                                      state_names = state_names, title = "Signed poverty briefing")))
+  signed <- readLines(markdown, encoding = "UTF-8")
+  stopifnot(signed[1L] == "# Signed poverty briefing",
+            sum(grepl("| West (01) |", signed, fixed = TRUE)) == 4L,
+            "Reviewer for ready rows is Reviewer 01." %in% signed)
+
   evidence_header <- paste0(source_header, ", eViDeNcE ")
   evidence_rows <- decisions
   evidence_rows[1L] <- paste0(evidence_rows[1L], ',"   "')

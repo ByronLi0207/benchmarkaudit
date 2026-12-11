@@ -91,9 +91,13 @@ month_model_display <- function(report) {
        upper = ceiling(report[["Interval upper"]]))
 }
 
-month_release <- function(report, state, sources) {
+month_release <- function(report, state, sources, design_checks = NULL) {
   modeled <- sources$values == "model"
   published <- sources$values == "published state"
+  if (!is.null(design_checks) && any(modeled)) {
+    audit_table_error(sources$rows[match(TRUE, modeled)], sources$column,
+                      "choose published state or leave it blank for a replicate review")
+  }
   blocked <- match(TRUE, modeled & report[["Review status"]] == "Review needed")
   if (!is.na(blocked)) {
     audit_table_error(sources$rows[blocked], sources$column,
@@ -104,27 +108,63 @@ month_release <- function(report, state, sources) {
   names(release) <- c("Release period", "State FIPS", "State GEOID", "Measure", "Population")
   release[["Release status"]] <- ifelse(published | modeled, "Ready to publish", "Needs review")
   release$Source <- ifelse(published, "Published state", "")
-  release$Source[modeled] <- paste0("Model: ", ascii_tolower(report[["Model choice"]][modeled]))
   release$People <- ifelse(published, state$ESTIMATE_N, NA_real_)
-  display <- month_model_display(report)
-  release$People[modeled] <- display$people[modeled]
   release[["Margin of error (people)"]] <- ifelse(published, state$MOE90_N, NA_real_)
-  release[["Interval lower (people)"]] <- ifelse(modeled, display$lower, NA_real_)
-  release[["Interval upper (people)"]] <- ifelse(modeled, display$upper, NA_real_)
+  release[["Interval lower (people)"]] <- rep(NA_real_, nrow(release))
+  release[["Interval upper (people)"]] <- rep(NA_real_, nrow(release))
   release[["Confidence (%)"]] <- ifelse(published, 90, ifelse(modeled, 95, NA_real_))
-  release[["Overlap radius"]] <- ifelse(modeled, state$RADIUS, NA_real_)
-  steps <- report[["Checks to complete"]]
+  release[["Overlap radius"]] <- rep(NA_real_, nrow(release))
+  steps <- if (is.null(design_checks)) report[["Checks to complete"]] else design_checks
   steps[!nzchar(steps)] <- "Choose a source."
   steps[published | modeled] <- ""
-  steps[modeled & report[["Interval lower"]] < 0] <-
-    "The model interval extends below zero. The lower bound is shown as 0 people."
+  if (any(modeled)) {
+    release$Source[modeled] <- paste0("Model: ", ascii_tolower(report[["Model choice"]][modeled]))
+    display <- month_model_display(report)
+    release$People[modeled] <- display$people[modeled]
+    release[["Interval lower (people)"]][modeled] <- display$lower[modeled]
+    release[["Interval upper (people)"]][modeled] <- display$upper[modeled]
+    release[["Overlap radius"]][modeled] <- state$RADIUS[modeled]
+    steps[modeled & report[["Interval lower"]] < 0] <-
+      "The model interval extends below zero. The lower bound is shown as 0 people."
+  }
   release[["Next step"]] <- steps
   release$Evidence <- sources$evidence
   release[names(sources$signoff)] <- sources$signoff
   release
 }
 
-month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = NULL) {
+month_state_names <- function(path) {
+  fields <- c("STATEFP", "STATE_NAME")
+  input <- read_audit_csv(path, required_columns = fields, raw_values = TRUE)
+  aliases <- c(month_key_aliases[month_key_aliases == "STATEFP"], "STATE NAME" = "STATE_NAME")
+  mapping <- month_columns(input, fields, aliases)
+  values <- lapply(mapping$data, function(column) stringi::stri_trans_nfc(trim_audit_field(column)))
+  for (field in fields) {
+    missing <- match(FALSE, nzchar(values[[field]]))
+    if (!is.na(missing)) {
+      fix <- if (field == "STATEFP") "enter the original state FIPS key" else "enter the state name"
+      audit_table_error(input$rows[missing], sQuote(mapping$labels[[field]], q = FALSE), fix)
+    }
+  }
+  duplicate <- anyDuplicated(values$STATEFP)
+  if (duplicate) {
+    audit_table_error(input$rows[duplicate], sQuote(mapping$labels[["STATEFP"]], q = FALSE),
+                      "keep one name per state FIPS key")
+  }
+  stats::setNames(values$STATE_NAME, values$STATEFP)
+}
+
+month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = NULL,
+                                   state_names = NULL, title = NULL, show_geoid = FALSE) {
+  escape <- function(text) {
+    text <- gsub("&", "&amp;", text, fixed = TRUE)
+    text <- gsub("<", "&lt;", text, fixed = TRUE)
+    text <- gsub(">", "&gt;", text, fixed = TRUE)
+    gsub("([\\\\`*_\\[\\]~])", "\\\\\\1", text, perl = TRUE)
+  }
+  heading <- if (is.null(title)) "# Monthly health release" else {
+    paste("#", gsub("#", "\\#", escape(trim_audit_field(title)), fixed = TRUE))
+  }
   margin <- !is.na(report[["Margin of error (people)"]])
   interval <- !is.na(report[["Interval lower (people)"]])
   has_margin <- any(margin)
@@ -133,7 +173,9 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
              if (has_margin) "Published state counts keep their 90% margin of error.",
              if (has_interval) c("Model results use a 95% interval.",
                                  "The model uses 90% input margins and assumes zero covariance between county errors."),
-             if (!signoff) paste0("Input files: ", paste(basename(inputs), collapse = ", "), "."))
+             if (!signoff || is.null(checksums)) {
+               paste0("Input files: ", paste(basename(inputs), collapse = ", "), ".")
+             })
   package <- environment(audit_month)
   if (isNamespace(package)) {
     notes <- c(notes, paste0("benchmarkaudit version ", getNamespaceVersion(package), "."))
@@ -142,8 +184,16 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
     format(values, digits = 15L, trim = TRUE, scientific = FALSE, big.mark = ",", decimal.mark = ".",
            drop0trailing = TRUE)
   }
-  table <- report[c("Release period", "State FIPS", "Measure", "Population",
+  table <- report[c("Release period", "State FIPS", if (show_geoid) "State GEOID", "Measure", "Population",
                     "Release status", "Source", "People")]
+  if (!is.null(state_names)) {
+    state_names_by_fips <- month_state_names(state_names)
+    fips <- table[["State FIPS"]]
+    mapped <- unname(state_names_by_fips[stringi::stri_trans_nfc(trim_audit_field(fips))])
+    has_name <- !is.na(mapped)
+    table[["State FIPS"]][has_name] <- paste0(mapped[has_name], " (", fips[has_name], ")")
+    notes <- c(notes, paste0("State names come from ", escape(basename(state_names)), "."))
+  }
   table$People <- ifelse(is.na(report$People), "", number(report$People))
   mixed_uncertainty <- has_margin && has_interval
   margin_label <- if (mixed_uncertainty) "90% margin +/-" else "Margin +/-"
@@ -163,16 +213,12 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
   }
   if (signoff) {
     # The file names and shared sign-off fields appear once above the table.
-    escape <- function(text) {
-      text <- gsub("&", "&amp;", text, fixed = TRUE)
-      text <- gsub("<", "&lt;", text, fixed = TRUE)
-      text <- gsub(">", "&gt;", text, fixed = TRUE)
-      gsub("([\\\\`*_\\[\\]~])", "\\\\\\1", text, perl = TRUE)
+    if (!is.null(checksums)) {
+      data_paths <- inputs[1:2]
+      notes <- c(notes, paste0(c("County", "State"), " CSV ", escape(basename(data_paths)),
+                                " has MD5 ", checksums, "."),
+                 paste0("Source choices come from ", escape(basename(inputs[3L])), "."))
     }
-    data_paths <- inputs[1:2]
-    notes <- c(notes, paste0(c("County", "State"), " CSV ", escape(basename(data_paths)),
-                              " has MD5 ", checksums, "."),
-               paste0("Source choices come from ", escape(basename(inputs[3L])), "."))
     ready <- report[["Release status"]] == "Ready to publish"
     labels <- c("Reviewer", "Confirmation date", "Input version")
     for (i in seq_along(month_signoff_columns)) {
@@ -185,5 +231,5 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
       }
     }
   }
-  list(table = table, notes = notes)
+  list(title = heading, table = table, notes = notes)
 }
