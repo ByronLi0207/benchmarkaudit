@@ -6,7 +6,7 @@
 \title{Audit a Benchmark for a Regional Sum}
 \usage{
 audit_table(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
-            moe_level = 0.90, ci_level = 0.95)
+            moe_level = 0.90, ci_level = 0.95, csv2 = FALSE)
 
 moe_to_se(moe, level = 0.90)
 
@@ -19,7 +19,8 @@ audit_row(x, units = NA_character_, design = NULL)
   column and a supported uncertainty source. Exact \code{se} and \code{moe}
   headers take priority over aliases, with \code{se} first. Accepted aliases
   include \code{Point estimate}, \code{Standard error}, \code{CV},
-  \code{CV \%}, and paired \code{Low CI} and \code{High CI}.
+  \code{CV \%}, \code{RSE (\%)}, \code{Relative standard error (\%)},
+  and paired \code{Low CI} and \code{High CI}.
   Regional standard errors must be finite and nonnegative, with at least one
   positive value.
   Optional \code{area} identifiers must be nonempty and unique after trimming
@@ -41,6 +42,8 @@ audit_row(x, units = NA_character_, design = NULL)
   and no \code{se} column.}
   \item{ci_level}{Central confidence level of the input confidence limits,
   strictly between zero and one. Used when the limits supply the uncertainty.}
+  \item{csv2}{Use \code{TRUE} for a CSV path with semicolon separators and
+  decimal commas. Omit thousands separators in these files.}
   \item{moe}{Numeric vector of finite, nonnegative margins of error (half
   widths of two-sided normal intervals).}
   \item{x}{An object returned by \code{audit_table()}.}
@@ -70,8 +73,9 @@ and multipliers may be rounded. For example, ACS uses 1.645 for its 90\%
 count margins, while the normal quantile is about 1.644854.
 For CVs, multiply the fractional CV by the absolute estimate. In \code{CV},
 bare values are fractions. In \code{CV \%}, bare values are percentages, and
-either column accepts a trailing percent sign. For symmetric normal confidence
-limits, divide the full width by twice the normal quantile calculated at
+either column accepts a trailing percent sign. RSE columns use percentages
+with an optional percent sign and omit thousands separators. For symmetric
+normal confidence limits, divide the full width by twice the normal quantile calculated at
 \code{ci_level}. The limits must bracket the estimate and be symmetric around
 it, allowing for rounding at the precision shown in text fields. For
 asymmetric limits, supply the published standard error. Supply one uncertainty
@@ -113,9 +117,10 @@ A radius below 1 calls for a design basis. Use the review status to identify
 assumptions to check before publication.
 
 The CSV reader accepts a UTF-8 byte order mark, CRLF line endings, and blank
-lines. Keep each record on one line. Write fractions with a decimal point,
-for example \code{0.420}. Quote numbers that use comma thousands separators,
-for example \code{"1,250.50"}. Unquoted \code{NA} is missing. Quote
+lines. Keep each record on one line. In a comma-separated CSV, write fractions
+with a decimal point, for example \code{0.420}, and quote numbers that use comma
+thousands separators, for example \code{"1,250.50"}. With \code{csv2 = TRUE},
+write the same values as \code{0,420} and \code{1250,50}. Unquoted \code{NA} is missing. Quote
 \code{"NA"} for a literal area identifier.
 }
 \value{

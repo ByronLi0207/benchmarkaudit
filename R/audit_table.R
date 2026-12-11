@@ -9,9 +9,8 @@ trim_audit_field <- function(values) {
 ascii_tolower <- function(values) chartr("A-Z", "a-z", values)
 ascii_toupper <- function(values) chartr("a-z", "A-Z", values)
 
-audit_csv_fields <- function(records, separator = ",") {
-  # A semicolon header must not contain unquoted commas.
-  separators <- if (separator == ";") ",;" else ","
+audit_csv_fields <- function(records, separator = ",", extra_separator = "") {
+  separators <- paste0(separator, extra_separator)
   pattern <- paste0('\\G(?:\\h*"(?:[^"]|"")*"\\h*|[^"', separators, ']*)', separator)
   regmatches(records, gregexpr(pattern, records, perl = TRUE))
 }
@@ -34,7 +33,8 @@ first_csv_nul_line <- function(path) {
   }
 }
 
-read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, allow_empty = FALSE) {
+read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, allow_empty = FALSE,
+                           separator = ",") {
   if (!file.exists(path) || dir.exists(path) || file.access(path, 4) != 0L) {
     label <- if (is.null(required_columns)) "regional" else "monthly"
     stop("Cannot read ", label, " CSV: ", path, call. = FALSE)
@@ -56,12 +56,12 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
     marker <- "\001"
     record <- gsub(marker, "", lines[invalid], fixed = TRUE, useBytes = TRUE)
     record <- iconv(record, from = "UTF-8", to = "UTF-8", sub = marker)
-    fields <- audit_csv_fields(paste0(record, ","))[[1L]]
+    fields <- audit_csv_fields(paste0(record, separator), separator)[[1L]]
     column <- match(TRUE, grepl(marker, fields, fixed = TRUE), nomatch = length(fields) + 1L)
     audit_table_error(csv_line(invalid), column, "invalid UTF-8; re-export the CSV as UTF-8")
   }
   if (!is.na(nul)) {
-    column <- length(audit_csv_fields(lines[nul])[[1L]]) + 1L
+    column <- length(audit_csv_fields(lines[nul], separator)[[1L]]) + 1L
     audit_table_error(csv_line(nul), column, "embedded NUL; re-export the CSV as UTF-8")
   }
   if (length(lines)) lines[1L] <- sub("^\ufeff", "", lines[1L])
@@ -70,20 +70,24 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
     audit_table_error(csv_line(1L), 1L, paste("add a CSV header with", expected))
   }
   header_line <- line_numbers[1L]
-  if (grepl(";", lines[header_line], fixed = TRUE)) {
+  if (separator == "," && grepl(";", lines[header_line], fixed = TRUE)) {
     record <- paste0(lines[header_line], ";")
-    fields <- audit_csv_fields(record, separator = ";")[[1L]]
+    # Unquoted commas identify a regular CSV header even if it contains a semicolon.
+    fields <- audit_csv_fields(record, separator = ";", extra_separator = ",")[[1L]]
     if (length(fields) > 1L && sum(nchar(fields)) == nchar(record)) {
-      audit_table_error(csv_line(header_line), 1L,
-                        paste("the header uses semicolons as separators.",
-                              "Re-export as a comma-separated CSV and use a decimal point for fractions."))
+      detail <- paste("the header uses semicolons as separators.",
+                      "Re-export as a comma-separated CSV and use a decimal point for fractions.")
+      if (is.null(required_columns)) {
+        detail <- paste(detail, "For semicolon-separated files with decimal commas, use csv2 = TRUE.")
+      }
+      audit_table_error(csv_line(header_line), 1L, detail)
     }
   }
 
   # Consume fields in order and append a delimiter so a final empty field
   # is handled like any other. Quoted fields must end at the delimiter.
-  records <- paste0(lines[line_numbers], ",")
-  fields <- audit_csv_fields(records)
+  records <- paste0(lines[line_numbers], separator)
+  fields <- audit_csv_fields(records, separator)
   matched <- vapply(fields, function(record) sum(nchar(record)), numeric(1))
   malformed <- which(matched != nchar(records))[1L]
   if (!is.na(malformed)) {
@@ -92,7 +96,8 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
                       paste("invalid CSV quoting; close quoted fields on the same line",
                             "and double quotes inside a quoted field"))
   }
-  trim_tokens <- function(record) trim_audit_field(sub(",$", "", record))
+  final_separator <- paste0(separator, "$")
+  trim_tokens <- function(record) trim_audit_field(sub(final_separator, "", record))
   decode <- function(values) gsub('""', '"', sub('^"(.*)"$', '\\1', values), fixed = TRUE)
   header <- decode(trim_tokens(fields[[1L]]))
   width <- lengths(fields)
@@ -109,8 +114,9 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
       audit_table_error(location, sQuote(column, q = FALSE),
                         "field is missing; supply one field per header column")
     }
+    label <- if (separator == ",") "commas" else "semicolons"
     audit_table_error(location, length(header) + 1L,
-                      "unexpected field; quote values containing commas")
+                      paste("unexpected field; quote values containing", label))
   }
   if (length(fields) == 1L && !allow_empty) {
     if (!is.null(required_columns)) {
@@ -120,7 +126,7 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
   }
   tokens <- as.character(unlist(fields[-1L], use.names = FALSE))
   if (raw_values) {
-    values <- sub(",$", "", tokens)
+    values <- sub(final_separator, "", tokens)
     quoted <- grepl('^\\h*"', values, perl = TRUE)
     values[quoted] <- decode(trim_audit_field(values[quoted]))
   } else {
@@ -134,17 +140,24 @@ read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, al
 }
 
 audit_table_numbers <- function(values, rows, column, nonnegative = FALSE,
-                                range_hint = "rescale the input values") {
+                                range_hint = "rescale the input values", decimal_comma = FALSE,
+                                allow_grouping = TRUE) {
   if (is.factor(values)) values <- as.character(values)
   text <- is.character(values) && is.null(dim(values))
   if (text) values <- trim_audit_field(values)
   original <- values
   if (text) {
-    pattern <- paste0("^[+-]?(?:(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)",
-                      "(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
+    mantissa <- if (decimal_comma) {
+      "[0-9]+(?:,[0-9]*)?|,[0-9]+"
+    } else {
+      whole <- if (allow_grouping) "(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)" else "[0-9]+"
+      paste0(whole, "(?:\\.[0-9]*)?|\\.[0-9]+")
+    }
+    pattern <- paste0("^[+-]?(?:", mantissa, ")(?:[eE][+-]?[0-9]+)?$")
     well_formed <- grepl(pattern, values, perl = TRUE)
     values[!well_formed] <- NA_character_
-    values <- suppressWarnings(as.numeric(gsub(",", "", values, fixed = TRUE)))
+    normalized <- if (decimal_comma) chartr(",", ".", values) else gsub(",", "", values, fixed = TRUE)
+    values <- suppressWarnings(as.numeric(normalized))
     rounded_to_zero <- which(values == 0)
     out_of_range <- is.infinite(values)
     out_of_range[rounded_to_zero] <- grepl("[1-9]", sub("[eE].*$", "", original[rounded_to_zero]))
@@ -160,7 +173,8 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE,
     detail <- if (nonnegative) "enter a finite, nonnegative number" else "enter a finite number"
     if (text && out_of_range[row]) {
       detail <- paste("number is out of numeric range;", range_hint)
-    } else if (text && !well_formed[row] && grepl(",", original[row], fixed = TRUE)) {
+    } else if (text && !decimal_comma && allow_grouping && !well_formed[row] &&
+               grepl(",", original[row], fixed = TRUE)) {
       value <- original[row]
       example <- if (grepl("^[+-]?[0-9]+,[0-9]+(?:[eE][+-]?[0-9]+)?$", value, perl = TRUE)) {
         sub(",", ".", value, fixed = TRUE)
@@ -173,6 +187,9 @@ audit_table_numbers <- function(values, rows, column, nonnegative = FALSE,
     } else if (is.atomic(original) && is.null(dim(original)) &&
         (is.na(original[row]) || (text && ascii_toupper(original[row]) %in% c("", "NA", "N/A")))) {
       detail <- paste0("value is missing; ", detail)
+    } else if (text && !well_formed[row] && (decimal_comma || !allow_grouping)) {
+      mark <- if (decimal_comma) "comma" else "point"
+      detail <- paste0(detail, "; use a decimal ", mark, " for fractions and omit thousands separators")
     } else if (text && !well_formed[row]) {
       detail <- paste0(detail, "; remove spaces within numbers and use a decimal point ",
                        "and a plain hyphen (-) for negative values")
@@ -250,6 +267,7 @@ regional_columns <- function(input, headers, data_frame) {
       cv = aliases(c("cv", "coefficient of variation")),
       cv_percent = aliases(c("cv %", "cv%", "cv (%)", "cv(%)", "cv percent", "cv pct",
                              "coefficient of variation (%)")),
+      rse_percent = aliases(c("rse (%)", "relative standard error (%)")),
       ci = if (length(lower) && length(upper)) c(lower, upper)
     ))
     if (length(uncertainty) > 1L) {
@@ -267,7 +285,7 @@ regional_columns <- function(input, headers, data_frame) {
   if (!length(estimate) && !length(uncertainty)) {
     audit_table_error(input$header, "'estimate'",
                       paste("required columns are missing; add 'estimate' or 'Point Estimate', and either 'se' or 'moe',",
-                            "'Standard error', a CV column, or both confidence limits"))
+                            "'Standard error', a CV or RSE (%) column, or both confidence limits"))
   }
   if (!length(estimate)) {
     audit_table_error(input$header, "'estimate'", "required column is missing; add an 'estimate' column")
@@ -275,7 +293,7 @@ regional_columns <- function(input, headers, data_frame) {
   if (!length(uncertainty)) {
     audit_table_error(input$header, "'se'",
                       paste("required column is missing; add an 'se', 'moe', or 'Standard error' column,",
-                            "a CV column, or both confidence limits"))
+                            "a CV or RSE (%) column, or both confidence limits"))
   }
 
   field <- names(uncertainty)
@@ -287,20 +305,23 @@ regional_columns <- function(input, headers, data_frame) {
   c(area = area, estimate = estimate, selected)
 }
 
-reported_unit <- function(values) {
+reported_unit <- function(values, decimal_comma = FALSE) {
   if (is.factor(values)) values <- as.character(values)
   if (!is.character(values)) return(0)
   values <- trim_audit_field(values)
+  if (decimal_comma) values <- chartr(",", ".", values)
   exponent <- ifelse(grepl("[eE]", values), sub("^.*[eE]", "", values), "0")
   mantissa <- sub("[eE].*$", "", values)
   decimals <- nchar(sub("^[^.]*\\.?", "", mantissa))
   10^(as.numeric(exponent) - decimals)
 }
 
-regional_standard_errors <- function(input, selected, labels, estimates, moe_level, ci_level) {
+regional_standard_errors <- function(input, selected, labels, estimates, moe_level, ci_level,
+                                     decimal_comma) {
   field <- setdiff(names(selected), c("area", "estimate"))[1L]
   numbers <- function(field, nonnegative = FALSE, values = input$data[[selected[[field]]]], ...) {
-    audit_table_numbers(values, input$rows, sQuote(labels[[field]], q = FALSE), nonnegative, ...)
+    audit_table_numbers(values, input$rows, sQuote(labels[[field]], q = FALSE), nonnegative,
+                        decimal_comma = decimal_comma, ...)
   }
   if (field == "ci_lower") {
     lower <- numbers("ci_lower")
@@ -315,7 +336,7 @@ regional_standard_errors <- function(input, selected, labels, estimates, moe_lev
     roundoff <- (2 * .Machine$double.eps) * pmax(abs(lower), abs(estimates), abs(upper))
     check <- which(difference > roundoff)
     if (length(check)) {
-      unit <- function(field) reported_unit(input$data[[selected[[field]]]][check])
+      unit <- function(field) reported_unit(input$data[[selected[[field]]]][check], decimal_comma)
       # Each displayed value may differ from its exact value by half a unit.
       # The estimate contributes twice to the difference of the half-widths.
       allowance <- unit("estimate") + unit("ci_lower") / 2 + unit("ci_upper") / 2
@@ -331,31 +352,39 @@ regional_standard_errors <- function(input, selected, labels, estimates, moe_lev
     errors <- width / (2 * cutoff)
     overflow <- !is.finite(width)
     errors[overflow] <- (upper[overflow] / 2 - lower[overflow] / 2) / cutoff
-  } else if (field %in% c("cv", "cv_percent")) {
+    has_uncertainty <- upper > lower
+  } else if (field %in% c("cv", "cv_percent", "rse_percent")) {
     values <- input$data[[selected[[field]]]]
     if (is.factor(values)) values <- as.character(values)
-    percentage <- rep(field == "cv_percent", length(estimates))
+    percentage <- rep(field != "cv", length(estimates))
     if (is.character(values) && is.null(dim(values))) {
       values <- trim_audit_field(values)
       percentage <- percentage | grepl("%$", values)
       values <- sub("%$", "", values)
     }
     cv <- numbers(field, nonnegative = TRUE, values = values,
-                  range_hint = "provide standard errors in an 'se' column")
+                  range_hint = "provide standard errors in an 'se' column",
+                  allow_grouping = field != "rse_percent")
     invalid <- which(estimates == 0)[1L]
     if (!is.na(invalid)) {
+      measure <- if (field == "rse_percent") "an RSE" else "a CV"
       audit_table_error(input$rows[invalid], sQuote(labels[[field]], q = FALSE),
-                        "a CV requires a nonzero estimate; supply a standard error instead")
+                        paste(measure, "requires a nonzero estimate; supply a standard error instead"))
     }
     errors <- abs(estimates) * (cv / ifelse(percentage, 100, 1))
     # Divide the estimate first when dividing the CV would lose precision.
     tiny <- percentage & cv < 100 * .Machine$double.xmin
     errors[tiny] <- (abs(estimates[tiny]) / 100) * cv[tiny]
+    has_uncertainty <- cv > 0
   } else {
     errors <- numbers(field, nonnegative = TRUE)
+    has_uncertainty <- errors > 0
     if (field == "moe") errors <- errors / moe_cutoff(moe_level, "moe_level")
   }
-  invalid <- which(!is.finite(errors))[1L]
+  # A true zero can participate in the regional sum. A rounded zero would hide
+  # uncertainty when another row still has a positive standard error.
+  underflow <- (decimal_comma || field == "rse_percent") & has_uncertainty & errors == 0
+  invalid <- which(!is.finite(errors) | underflow)[1L]
   if (!is.na(invalid)) {
     column <- if (field == "ci_lower") limit_columns else sQuote(labels[[field]], q = FALSE)
     audit_table_error(input$rows[invalid], column,
@@ -373,10 +402,14 @@ regional_total_fit <- function(total, se) {
 }
 
 audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
-                        moe_level = 0.90, ci_level = 0.95) {
+                        moe_level = 0.90, ci_level = 0.95, csv2 = FALSE) {
+  if (!is.logical(csv2) || length(csv2) != 1L || is.na(csv2)) {
+    stop("csv2 must be TRUE or FALSE", call. = FALSE)
+  }
   if (is.character(regions) && length(regions) == 1L && !is.na(regions)) {
-    input <- read_audit_csv(regions)
+    input <- read_audit_csv(regions, separator = if (csv2) ";" else ",")
   } else if (is.data.frame(regions)) {
+    if (csv2) stop("csv2 = TRUE requires a CSV path", call. = FALSE)
     input <- list(data = regions, header = "header", rows = paste("row", seq_len(nrow(regions))))
   } else {
     stop("regions must be a data frame or a CSV path", call. = FALSE)
@@ -413,8 +446,8 @@ audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.
   }
 
   estimates <- audit_table_numbers(input$data[[selected[["estimate"]]]], input$rows,
-                                   sQuote(labels[["estimate"]], q = FALSE))
-  errors <- regional_standard_errors(input, selected, labels, estimates, moe_level, ci_level)
+                                   sQuote(labels[["estimate"]], q = FALSE), decimal_comma = csv2)
+  errors <- regional_standard_errors(input, selected, labels, estimates, moe_level, ci_level, csv2)
   if (any(estimates < 0) && any(estimates > 0)) {
     # Combine large signed estimates before small terms, in a fixed order.
     # Use the same compensated arithmetic as the interval center.

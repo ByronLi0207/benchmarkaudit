@@ -5,7 +5,7 @@ usage <- function() {
        "To write source choices, pass --selection counties.csv states.csv review.csv choices.csv.\n",
        "To record signoff, pass --signed counties.csv states.csv choices.csv release.md.\n",
        "Add --replicates before the input paths for ACS replicate counts.\n",
-       "For a Markdown release, add --state-names names.csv or --title 'Brief title'.",
+       "For a Markdown review or release, add --state-names names.csv or --title 'Report title'.",
        call. = FALSE)
 }
 options <- list()

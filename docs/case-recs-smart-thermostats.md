@@ -6,8 +6,8 @@ Counts are in millions of homes. Each count has a relative standard error (RSE) 
 
 ## Prepare the input
 
-Download the two space heating tables. Take the smart thermostat row and turn each RSE into a standard error (count times RSE / 100).
-The script picks the U.S. column and the nine division columns by position. The first data row is the United States. The nine divisions sum to 12.78 million, the same as the U.S. count. [Prepared CSV](../examples/recs-smart-thermostats.csv)
+Download the two space heating tables. Take the smart thermostat row and keep the reported RSE percentages.
+The script picks the U.S. column and the nine division columns by position. The first data row is the United States. The nine divisions sum to 12.78 million, the same as the U.S. count. The prepared CSV has the equivalent standard errors in `se`. [Prepared standard-error CSV](../examples/recs-smart-thermostats.csv)
 
 ```sh
 curl -fsL -A "Mozilla/5.0" -o hc6.7.xlsx "https://www.eia.gov/consumption/residential/data/2020/hc/xls/HC%206.7.xlsx"
@@ -16,26 +16,30 @@ uv run --with openpyxl python - > recs-smart-thermostats.csv <<'PY'
 import openpyxl
 cols = {"hc6.7.xlsx": {2: "United States", 4: "New England", 5: "Middle Atlantic", 7: "East North Central", 8: "West North Central"},
         "hc6.8.xlsx": {4: "South Atlantic", 5: "East South Central", 6: "West South Central", 8: "Mountain", 11: "Pacific"}}
-print("area,estimate,se")
+print("area,estimate,RSE (%)")
 for f, keep in cols.items():
     book = openpyxl.load_workbook(f, data_only=True)
     row = next(r for r in range(1, 200) if str(book["data"].cell(r, 1).value).startswith("Smart"))
     for c, name in keep.items():
         n = book["data"].cell(row, c).value
-        print(f"{name},{n},{round(n * book['rse'].cell(row, c).value / 100, 6)}")
+        print(f"{name},{n},{book['rse'].cell(row, c).value}")
 PY
 ```
 
 ## Run the comparison
 
 [Install the package](../README.md#install). The U.S. and division counts come from one sample, so use the full overlap range.
+The regional reader accepts `RSE (%)` or `Relative standard error (%)` and treats
+`2.22` as 2.22%. Omit thousands separators in RSE values. Convert the national
+RSE when supplying the benchmark standard error separately.
 
 ```sh
 Rscript --vanilla -e '
 library(benchmarkaudit)
-x <- read.csv("recs-smart-thermostats.csv")
+x <- read.csv("recs-smart-thermostats.csv", check.names = FALSE)
 us <- x$area == "United States"
-print(audit_table(x[!us, ], x$estimate[us], x$se[us], radius = 1))
+us_se <- if ("se" %in% names(x)) x$se[us] else x$estimate[us] * x[["RSE (%)"]][us] / 100
+print(audit_table(x[!us, ], x$estimate[us], us_se, radius = 1))
 '
 ```
 ```text
@@ -43,6 +47,7 @@ The regional sum equals the benchmark estimate. Check for prior benchmarking.
 At overlap radius 1, the model selects the benchmark alone.
 The adopted interval is 2.975% narrower than the direct interval.
 See ?replicate_covariance to assess overlap from matched survey replicates.
+Input columns: 'area', 'estimate', 'RSE (%)'.
 
 95% confidence intervals in input units
                    lower    upper    width

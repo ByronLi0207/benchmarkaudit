@@ -154,17 +154,29 @@ month_state_names <- function(path) {
   stats::setNames(values$STATE_NAME, values$STATEFP)
 }
 
+month_markdown_escape <- function(text) {
+  text <- gsub("&", "&amp;", text, fixed = TRUE)
+  text <- gsub("<", "&lt;", text, fixed = TRUE)
+  text <- gsub(">", "&gt;", text, fixed = TRUE)
+  gsub("([\\\\`*_\\[\\]~])", "\\\\\\1", text, perl = TRUE)
+}
+
+month_markdown_heading <- function(title, default) {
+  if (is.null(title)) return(default)
+  paste("#", gsub("#", "\\#", month_markdown_escape(trim_audit_field(title)), fixed = TRUE))
+}
+
+month_state_labels <- function(fips, path) {
+  names_by_fips <- month_state_names(path)
+  mapped <- unname(names_by_fips[stringi::stri_trans_nfc(trim_audit_field(fips))])
+  has_name <- !is.na(mapped)
+  fips[has_name] <- paste0(mapped[has_name], " (", fips[has_name], ")")
+  fips
+}
+
 month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = NULL,
                                    state_names = NULL, title = NULL, show_geoid = FALSE) {
-  escape <- function(text) {
-    text <- gsub("&", "&amp;", text, fixed = TRUE)
-    text <- gsub("<", "&lt;", text, fixed = TRUE)
-    text <- gsub(">", "&gt;", text, fixed = TRUE)
-    gsub("([\\\\`*_\\[\\]~])", "\\\\\\1", text, perl = TRUE)
-  }
-  heading <- if (is.null(title)) "# Monthly health release" else {
-    paste("#", gsub("#", "\\#", escape(trim_audit_field(title)), fixed = TRUE))
-  }
+  heading <- month_markdown_heading(title, "# Monthly health release")
   margin <- !is.na(report[["Margin of error (people)"]])
   interval <- !is.na(report[["Interval lower (people)"]])
   has_margin <- any(margin)
@@ -187,12 +199,8 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
   table <- report[c("Release period", "State FIPS", if (show_geoid) "State GEOID", "Measure", "Population",
                     "Release status", "Source", "People")]
   if (!is.null(state_names)) {
-    state_names_by_fips <- month_state_names(state_names)
-    fips <- table[["State FIPS"]]
-    mapped <- unname(state_names_by_fips[stringi::stri_trans_nfc(trim_audit_field(fips))])
-    has_name <- !is.na(mapped)
-    table[["State FIPS"]][has_name] <- paste0(mapped[has_name], " (", fips[has_name], ")")
-    notes <- c(notes, paste0("State names come from ", escape(basename(state_names)), "."))
+    table[["State FIPS"]] <- month_state_labels(table[["State FIPS"]], state_names)
+    notes <- c(notes, paste0("State names come from ", month_markdown_escape(basename(state_names)), "."))
   }
   table$People <- ifelse(is.na(report$People), "", number(report$People))
   mixed_uncertainty <- has_margin && has_interval
@@ -215,9 +223,9 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
     # The file names and shared sign-off fields appear once above the table.
     if (!is.null(checksums)) {
       data_paths <- inputs[1:2]
-      notes <- c(notes, paste0(c("County", "State"), " CSV ", escape(basename(data_paths)),
+      notes <- c(notes, paste0(c("County", "State"), " CSV ", month_markdown_escape(basename(data_paths)),
                                 " has MD5 ", checksums, "."),
-                 paste0("Source choices come from ", escape(basename(inputs[3L])), "."))
+                 paste0("Source choices come from ", month_markdown_escape(basename(inputs[3L])), "."))
     }
     ready <- report[["Release status"]] == "Ready to publish"
     labels <- c("Reviewer", "Confirmation date", "Input version")
@@ -225,7 +233,7 @@ month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = 
       column <- month_signoff_columns[i]
       values <- unique(report[[column]][ready])
       if (length(values) == 1L) {
-        notes <- c(notes, paste0(labels[i], " for ready rows is ", escape(values), "."))
+        notes <- c(notes, paste0(labels[i], " for ready rows is ", month_markdown_escape(values), "."))
       } else if (length(values) > 1L) {
         table[[column]] <- report[[column]]
       }

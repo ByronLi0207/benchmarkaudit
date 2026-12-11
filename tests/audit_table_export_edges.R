@@ -106,6 +106,83 @@ test_unclosed_quoted_field <- function() {
   })
 }
 
+test_csv2_survey_export <- function() {
+  with_export(paste0("\ufeffRegion;Estimate;Standard error;Quality\r\n",
+                     "C\u00f4te-Nord;1700,500;52,500;Ready\r\n",
+                     '"South; inland";1425,250;44,250;Ready\r\n'), function(path) {
+    result <- audit_table(path, 3130, 60, csv2 = TRUE)
+    standard <- audit_table(data.frame(estimate = c(1700.500, 1425.250), se = c(52.500, 44.250)),
+                            3130, 60)
+    stopifnot(identical(result$comparison, standard$comparison),
+              identical(attr(result, "input_columns"), c("Region", "Estimate", "Standard error")))
+    export_error(audit_table(path, 3130, 60), "uses semicolons as separators", "use csv2 = TRUE")
+  })
+}
+
+test_rse_boundaries <- function() {
+  with_export(paste0('\ufeffRegion,estimate,Relative standard error (%)\r\n',
+                     'C\u00f4te,"1,250.50",2.5%\r\n'), function(path) {
+    result <- audit_table(path, 1250.5, 40)
+    stopifnot(abs(sqrt(result$audit$local_variance) - 31.2625) < 1e-12)
+  })
+  with_export("area,estimate,se,RSE (%),CV %\nBay,100,5,stale,stale\n", function(path) {
+    stopifnot(audit_table(path, 100, 10)$audit$local_variance == 25)
+  })
+  with_export("area,estimate,RSE (%),CV %\nBay,100,2.5,3\n", function(path) {
+    export_error(audit_table(path, 100, 10), "line 1", "ambiguous uncertainty columns")
+  })
+  with_export('area,estimate,RSE (%)\nBay,100,"2,220%"\n', function(path) {
+    export_error(audit_table(path, 100, 10), "line 2, column 'RSE (%)'",
+                 "use a decimal point", "omit thousands separators")
+  })
+  with_export("area,estimate,RSE (%)\nBay,1e-200,1e-200\nCove,100,2.5\n", function(path) {
+    export_error(audit_table(path, 100, 10), "line 2, column 'RSE (%)'",
+                 "converted standard error is out of numeric range")
+  })
+  with_export("area,estimate,RSE (%)\nBay,1e-200,0\nCove,100,2.5\n", function(path) {
+    stopifnot(audit_table(path, 100, 10)$audit$local_variance == 6.25)
+  })
+}
+
+test_csv2_boundaries <- function() {
+  with_export(paste0('\ufeffarea;estimate;Point Estimate;se;Standard error\r\n',
+                     '"C\u00f4te; Nord";12,345;unused;2,500;unused\r\n'), function(path) {
+    result <- audit_table(path, 12.345, 10, csv2 = TRUE)
+    stopifnot(result$interval$center == 12.345, result$audit$local_variance == 6.25)
+  })
+  with_export("area;estimate;RSE (%)\nBay;1250,50;2,5%\n", function(path) {
+    result <- audit_table(path, 1250.5, 40, csv2 = TRUE)
+    stopifnot(abs(sqrt(result$audit$local_variance) - 31.2625) < 1e-12)
+  })
+  with_export("area;estimate;se\nBay;1.250,50;2,5\n", function(path) {
+    export_error(audit_table(path, 1250.5, 40, csv2 = TRUE), "line 2, column 'estimate'",
+                 "use a decimal comma", "omit thousands separators")
+  })
+  with_export("area;estimate;se;Standard error\n\nBay;100;;2,5\n", function(path) {
+    export_error(audit_table(path, 100, 40, csv2 = TRUE), "line 3, column 'se'", "value is missing")
+  })
+  with_export("area;estimate;Low CI;High CI\nBay;100,00;98,00;102,01\n", function(path) {
+    result <- audit_table(path, 100, 40, csv2 = TRUE)
+    stopifnot(abs(result$comparison["Direct total", "width"] - 4.01) < 1e-12)
+  })
+  with_export("area;estimate;Low CI;High CI\nBay;100,000;98,000;102,010\n", function(path) {
+    export_error(audit_table(path, 100, 40, csv2 = TRUE), "line 2", "must be symmetric")
+  })
+  exports <- list(
+    list("CV %", "1e-200;1e-200", "100;2,5", list()),
+    list("moe", "1;5e-324", "100;2,5", list(moe_level = 0.999)),
+    list("Low CI;High CI", "0;-5e-324;5e-324", "100;90;110", list(ci_level = 0.999))
+  )
+  for (export in exports) {
+    with_export(paste0("area;estimate;", export[[1L]], "\nBay;", export[[2L]],
+                       "\nCove;", export[[3L]], "\n"), function(path) {
+      arguments <- c(list(path, 100, 40, csv2 = TRUE), export[[4L]])
+      export_error(do.call(audit_table, arguments), "line 2",
+                   "converted standard error is out of numeric range")
+    })
+  }
+}
+
 test_alias_spacing()
 test_same_source_aliases()
 test_different_source_aliases()
@@ -117,4 +194,7 @@ test_tiny_cv_percentage()
 test_numeric_input_underflow()
 test_localized_number_error()
 test_unclosed_quoted_field()
+test_csv2_survey_export()
+test_rse_boundaries()
+test_csv2_boundaries()
 cat("PASS regional exports check alias and numeric boundaries\n")

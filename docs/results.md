@@ -142,6 +142,27 @@ Zero gain is possible at this radius.
 The zero_gain_feasible flag applies over the full 0-1 range.
 ```
 
+### Read a semicolon-separated survey export
+
+Set `csv2 = TRUE` for a semicolon-delimited UTF-8 file with decimal commas.
+Omit thousands separators and quote fields containing a semicolon.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+writeLines(c("Region;Estimate;Standard error",
+             "North;1700,50;52,50", "South;1425,25;44,25"), "service-zones.csv")
+result <- audit_table("service-zones.csv", 3130, 60, level = 0.90, csv2 = TRUE)
+print(round(result$comparison[c("Direct total", "Adopted"), "width", drop = FALSE], 2))
+'
+```
+
+```text
+              width
+Direct total 225.87
+Adopted      197.38
+```
+
 ## Audit published ACS margins
 
 For Delaware poverty counts from 2020–2024 ACS B17001, the state count equals
@@ -273,6 +294,25 @@ The CSV includes the design notes and omits columns with no values. Its
 Use `review.md` as the output path for a short table of keys, model results
 and open checks, with units and levels above the table. When importing the
 CSV into Excel, set `STATEFP` and `GEOID` to Text to keep the leading zeros.
+
+Use `title` and `state_names` to label a Markdown review for its readers.
+Supply a CSV with `STATEFP` and `STATE_NAME`. Unmapped codes display on their own.
+
+```r
+writeLines(c("STATEFP,STATE_NAME", "00,Example Central"), "state-names.csv")
+benchmarkaudit::audit_month("health-counties.csv", "health-states.csv", "reviewer.md",
+                            title = "Survey review for QA", state_names = "state-names.csv")
+lines <- readLines("reviewer.md")
+cat(lines[1L], grep("Example Central (00) | 00000 | Uninsured", lines,
+                    value = TRUE, fixed = TRUE), sep = "\n")
+```
+
+```text
+2 of 4 groups need review.
+Wrote reviewer.md
+# Survey review for QA
+| 2026-11 | Example Central (00) | 00000 | Uninsured | People under 65 | State estimate | No open assumption checks | 3950.0000 | 3532.9493 to 4367.0507 |  |
+```
 
 For your own data, supply the paths to your county and state CSVs in the same call.
 Both input tables use `PERIOD`, `STATEFP`, `GEOID`, `INDICATOR`,
@@ -554,7 +594,7 @@ with the input stamp.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-01 | Texas (48) | 0400000US48 | Below poverty threshold | People with poverty status determined | Ready to publish | Published state | 29,490 | Margin +/- 572 |  | The county sum matches the state estimate and all 80 replicates. Combining adds no precision. |
 
-For any Markdown release with source choices, `--title` sets the heading and
+For a Markdown review or release, `--title` sets the heading and
 `--state-names` reads a CSV with `STATEFP` and `STATE_NAME`. A mapped state
 shows its name with its original FIPS, such as `Texas (48)`. A state missing
 from the map displays its original FIPS.

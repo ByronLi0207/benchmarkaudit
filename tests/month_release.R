@@ -148,7 +148,8 @@ check_month_release <- function() {
 
   error <- tryCatch(audit_month(counties, states, csv, sources = sources, state_names = state_names),
                     error = identity)
-  stopifnot(inherits(error, "error"), grepl("only for a Markdown release", conditionMessage(error), fixed = TRUE),
+  stopifnot(inherits(error, "error"),
+            grepl("only for a Markdown review or release", conditionMessage(error), fixed = TRUE),
             identical(read_release(csv), report))
   error <- tryCatch(audit_month(counties, states, markdown, sources = sources, title = "Poverty\nbriefing"),
                     error = identity)

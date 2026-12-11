@@ -1,3 +1,13 @@
+format_month_number <- function(values) format(values, digits = 8L, trim = TRUE, decimal.mark = ".")
+
+month_review_markdown <- function(table, notes, default_title, title, state_names) {
+  if (!is.null(state_names)) {
+    table$STATEFP <- month_state_labels(table$STATEFP, state_names)
+    notes <- c(notes, paste0("State names come from ", month_markdown_escape(basename(state_names)), "."))
+  }
+  list(title = month_markdown_heading(title, default_title), table = table, notes = notes)
+}
+
 write_month_report <- function(report, output, csv, release_inputs = NULL, handoff = NULL,
                                keep_columns = character()) {
   temporary <- tempfile(".month-", tmpdir = dirname(output))
@@ -20,28 +30,10 @@ write_month_report <- function(report, output, csv, release_inputs = NULL, hando
     records <- do.call(paste, c(unname(columns), sep = ","))
     writeLines(enc2utf8(c(header, records)), temporary, useBytes = TRUE)
   } else {
-    format_number <- function(values) format(values, digits = 8L, trim = TRUE, decimal.mark = ".")
-    if (!is.null(handoff)) {
-      title <- handoff$title
-      report <- handoff$table
-      notes <- handoff$notes
-    } else if (is.null(release_inputs)) {
-      title <- "# Monthly health review"
-      notes <- c("Estimates and intervals are in people. Input margins are 90% and model intervals are 95%.",
-                 "The model assumes zero covariance between county errors.")
-      report[["Model interval"]] <- paste(format_number(report[["Interval lower"]]), "to",
-                                          format_number(report[["Interval upper"]]))
-      report <- report[c("PERIOD", "STATEFP", "GEOID", "INDICATOR", "UNIVERSE", "Model choice",
-                         "Review status", "Model estimate", "Model interval", "Checks to complete")]
-    } else {
-      title <- "# Monthly health release"
-      release <- month_release_markdown(report, release_inputs)
-      report <- release$table
-      notes <- release$notes
-    }
+    report <- handoff$table
     markdown_row <- function(values) paste0("| ", paste(values, collapse = " | "), " |")
     columns <- lapply(report, function(values) {
-      if (is.numeric(values)) return(format_number(values))
+      if (is.numeric(values)) return(format_month_number(values))
       values <- gsub("&", "&amp;", values, fixed = TRUE)
       values <- gsub("<", "&lt;", values, fixed = TRUE)
       values <- gsub(">", "&gt;", values, fixed = TRUE)
@@ -52,7 +44,7 @@ write_month_report <- function(report, output, csv, release_inputs = NULL, hando
                vapply(seq_len(nrow(report)), function(i) {
                  markdown_row(vapply(columns, `[`, character(1), i))
                }, character(1)))
-    writeLines(enc2utf8(c(title, "", notes, "", table)),
+    writeLines(enc2utf8(c(handoff$title, "", handoff$notes, "", table)),
                temporary, useBytes = TRUE)
   }
   if (!file.rename(temporary, output)) {
@@ -87,8 +79,8 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
     stop("Set replicates to TRUE or FALSE.", call. = FALSE)
   }
   csv <- endsWith(ascii_tolower(output), ".csv")
-  if ((!is.null(state_names) || !is.null(title)) && (csv || is.null(sources))) {
-    stop("Use state_names and title only for a Markdown release with a source choices CSV file.",
+  if ((!is.null(state_names) || !is.null(title)) && (csv || !is.null(review))) {
+    stop("Use state_names and title only for a Markdown review or release.",
          call. = FALSE)
   }
   if (!is.null(state_names) && (!is.character(state_names) || length(state_names) != 1L ||
@@ -194,7 +186,16 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
         " need review.\nWrote ", output, "\n", sep = "")
     return(invisible(release))
   }
-  write_month_report(report, output, csv)
+  handoff <- if (!csv) {
+    notes <- c("Estimates and intervals are in people. Input margins are 90% and model intervals are 95%.",
+               "The model assumes zero covariance between county errors.")
+    table <- report[c(keys, "Model choice", "Review status", "Model estimate")]
+    table[["Model interval"]] <- paste(format_month_number(report[["Interval lower"]]), "to",
+                                        format_month_number(report[["Interval upper"]]))
+    table[["Checks to complete"]] <- report[["Checks to complete"]]
+    month_review_markdown(table, notes, "# Monthly health review", title, state_names)
+  }
+  write_month_report(report, output, csv, handoff = handoff)
 
   pending <- report[["Review status"]] == "Review needed"
   cat(sum(pending), " of ", nrow(report), " groups need review.\n", sep = "")
@@ -271,7 +272,7 @@ finish_month_replicates <- function(input, output, csv, paths, review, selection
   }
   table[["Published state margin"]] <- report[["Published state margin"]]
   table[["Largest replicate gap"]] <- report[["Largest replicate gap"]]
-  handoff <- list(title = "# Monthly replicate review", table = table, notes = notes)
+  handoff <- if (!csv) month_review_markdown(table, notes, "# Monthly replicate review", title, state_names)
   output_report <- csv_report
   if (csv) output_report[gap_columns] <- rounded_gaps
   write_month_report(output_report, output, csv, handoff = handoff)

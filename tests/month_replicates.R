@@ -163,6 +163,15 @@ test_month_replicates <- function() {
   stopifnot(contains(md, "variance factor of 4/80"),
             contains(md, "1,500.5 +/- 49.35"),
             contains(md, "Use published state estimate. Combining adds no precision."))
+  names_path <- file.path(path, "state-names.csv")
+  writeLines(c("State FIPS,State Name", "01,Alabama"), names_path)
+  invisible(run(design_md, title = "Replicate review #2", state_names = names_path))
+  named_md <- readLines(design_md, encoding = "UTF-8")
+  stopifnot(named_md[1L] == "# Replicate review \\#2",
+            contains(named_md, "State names come from state-names.csv."),
+            contains(named_md, "| Alabama (01) | 0400000US01 |"),
+            contains(named_md, "1,500.5 +/- 49.35"),
+            identical(md[startsWith(md, "|")][1:2], named_md[startsWith(named_md, "|")][1:2]))
 
   console <- run(choices, review = design)
   stopifnot(console[1L] == "2 groups need a source choice. 1 has an open design check.")

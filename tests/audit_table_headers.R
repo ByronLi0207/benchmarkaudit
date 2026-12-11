@@ -54,3 +54,16 @@ test_regional_survey_export <- function() {
 }
 test_regional_survey_export()
 cat("PASS regional exports resolve aliases, convert CV and CI, and prefer exact headers\n")
+
+test_regional_rse_export <- function() {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  writeLines(c("area,estimate,RSE (%)", "New England,0.53,8.59",
+               "Middle Atlantic,1.25,7.53"), path)
+  result <- audit_table(path, 1.78, 0.1)
+  expected_variance <- (0.53 * 0.0859)^2 + (1.25 * 0.0753)^2
+  stopifnot(abs(result$audit$local_variance - expected_variance) < 1e-14,
+            identical(attr(result, "input_columns"), c("area", "estimate", "RSE (%)")))
+}
+test_regional_rse_export()
+cat("PASS regional exports use percentage relative standard errors\n")

@@ -20,9 +20,9 @@ audit_month(counties, states, output, sources = NULL, review = NULL, signoff = F
   \item{replicates}{Set to \code{TRUE} for matched ACS variance replicate counts
   in both inputs. Use the same setting for review, source choices and release.}
   \item{state_names}{Optional path to a UTF-8 CSV with \code{STATEFP} and
-  \code{STATE_NAME}. A Markdown release displays the name with its original FIPS
-  key. An unmapped key appears on its own.}
-  \item{title}{Optional one-line title for a Markdown release.}
+  \code{STATE_NAME}. A Markdown review or release displays the name with its
+  original FIPS key. An unmapped key appears on its own.}
+  \item{title}{Optional one-line title for a Markdown review or release.}
 }
 \description{
 Compare county sums with state health estimates in people. Record the model

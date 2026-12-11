@@ -92,6 +92,37 @@ check_month_report <- function() {
             any(grepl("Use the published design variance", rendered, fixed = TRUE)),
             !any(grepl("Design memo", rendered, fixed = TRUE)))
 
+  state_names <- file.path(folder, "state-names.csv")
+  named_markdown <- file.path(folder, "named-review.md")
+  write_mapping <- function(lines) {
+    content <- paste0("\ufeff", paste(lines, collapse = "\r\n"), "\r\n")
+    writeBin(charToRaw(enc2utf8(content)), state_names)
+  }
+  write_mapping(c("STATEFP,State FIPS,state_fips,STATE_NAME,State Name",
+                  '01,02,99,"C\u00f4te | East & <West>",Wrong name'))
+  invisible(capture.output(named <- audit_month(counties, states, named_markdown,
+                                                state_names = state_names,
+                                                title = " Rider survey & review #1 <QA> ")))
+  named_lines <- readLines(named_markdown, encoding = "UTF-8")
+  stopifnot(named_lines[1L] == "# Rider survey &amp; review \\#1 &lt;QA&gt;",
+            "State names come from state-names.csv." %in% named_lines,
+            table_header %in% named_lines,
+            any(grepl("| C\u00f4te \\| East &amp; &lt;West&gt; (01) |", named_lines, fixed = TRUE)),
+            any(grepl("| 02 | 02000 |", named_lines, fixed = TRUE)),
+            !any(grepl("Wrong name", named_lines, fixed = TRUE)),
+            identical(named$STATEFP, c("02", "01")))
+
+  for (mapping in list(c("State FIPS,state_fips,State Name", "01,02,Ambiguous"),
+                       c("STATEFP,statefp,STATE_NAME", "01,02,Ambiguous"),
+                       c("STATEFP,STATE_NAME", "01,"))) {
+    write_mapping(mapping)
+    error <- tryCatch(audit_month(counties, states, named_markdown, state_names = state_names),
+                      error = conditionMessage)
+    expected <- if (endsWith(mapping[2L], ",")) "enter the state name" else "duplicate column"
+    stopifnot(is.character(error), grepl(expected, error, fixed = TRUE),
+              identical(readLines(named_markdown, encoding = "UTF-8"), named_lines))
+  }
+
   original <- readLines(csv)
   writeLines(c(header, "2026-11,02,02001,Uninsured,Under 65,wrong,12"), counties)
   error <- tryCatch(audit_month(counties, states, csv), error = conditionMessage)
