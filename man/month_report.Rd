@@ -3,7 +3,7 @@
 \title{Review a Monthly Health Release}
 \usage{
 audit_month(counties, states, output, sources = NULL, review = NULL, signoff = FALSE,
-            replicates = FALSE, state_names = NULL, title = NULL)
+            replicates = FALSE, state_names = NULL, title = NULL, keep_empty_columns = FALSE)
 }
 \arguments{
   \item{counties}{Path to a UTF-8 CSV with one row per county and group.}
@@ -23,6 +23,8 @@ audit_month(counties, states, output, sources = NULL, review = NULL, signoff = F
   \code{STATE_NAME}. A Markdown review or release displays the name with its
   original FIPS key. An unmapped key appears on its own.}
   \item{title}{Optional one-line title for a Markdown review or release.}
+  \item{keep_empty_columns}{Set to \code{TRUE} to retain every column in a
+  monthly review CSV based on input margins, including columns with no values.}
 }
 \description{
 Compare county sums with state health estimates in people. Record the model
@@ -66,7 +68,7 @@ in \code{Next step}. Leave the source blank or omit a group to show its keys
 and next step with empty figures. If model checks are open, the next step lists
 them. Otherwise, it asks the reviewer to choose a source. Evidence references
 appear for both confirmed and pending groups.
-Review CSVs omit columns with no values. Release CSVs keep a fixed set of
+By default, review CSVs omit columns with no values. Release CSVs keep a fixed set of
 columns and leave unused fields blank. The release Markdown uses state FIPS
 as the state key. The release CSV also keeps the original state GEOID.
 

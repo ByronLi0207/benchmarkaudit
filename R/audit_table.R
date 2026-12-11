@@ -34,9 +34,8 @@ first_csv_nul_line <- function(path) {
 }
 
 read_audit_csv <- function(path, required_columns = NULL, raw_values = FALSE, allow_empty = FALSE,
-                           separator = ",") {
+                           separator = ",", label = if (is.null(required_columns)) "regional" else "monthly") {
   if (!file.exists(path) || dir.exists(path) || file.access(path, 4) != 0L) {
-    label <- if (is.null(required_columns)) "regional" else "monthly"
     stop("Cannot read ", label, " CSV: ", path, call. = FALSE)
   }
   expected <- if (is.null(required_columns)) "estimate and either se or moe" else {
@@ -220,7 +219,7 @@ moe_to_se <- function(moe, level = 0.90) {
   se
 }
 
-regional_columns <- function(input, headers, data_frame) {
+regional_columns <- function(input, headers, data_frame, include_area = TRUE) {
   columns <- ascii_tolower(gsub("\\h+", " ", headers, perl = TRUE))
   if (data_frame) {
     # read.csv() can append a numeric suffix to a duplicate name.
@@ -252,7 +251,7 @@ regional_columns <- function(input, headers, data_frame) {
   }
 
   estimate <- preferred("estimate", "point estimate")
-  area <- preferred("area", "region")
+  area <- if (include_area) preferred("area", "region")
   exact <- intersect(c("se", "moe"), columns)
   if (length(exact)) {
     field <- exact[1L]
@@ -401,6 +400,26 @@ regional_total_fit <- function(total, se) {
                  design_projection = matrix(1)), class = "benchmarkaudit_local")
 }
 
+read_benchmark_csv <- function(path, moe_level, ci_level, csv2) {
+  input <- read_audit_csv(path, allow_empty = TRUE, separator = if (csv2) ";" else ",",
+                          label = "benchmark")
+  if (nrow(input$data) != 1L) {
+    location <- if (nrow(input$data) == 0L) input$header else input$rows[2L]
+    audit_table_error(location, "'estimate'", "supply exactly one benchmark row")
+  }
+  headers <- trim_audit_field(names(input$data))
+  selected <- regional_columns(input, headers, data_frame = FALSE, include_area = FALSE)
+  labels <- stats::setNames(headers[selected], names(selected))
+  estimate <- audit_table_numbers(input$data[[selected[["estimate"]]]], input$rows,
+                                   sQuote(labels[["estimate"]], q = FALSE), decimal_comma = csv2)
+  se <- regional_standard_errors(input, selected, labels, estimate, moe_level, ci_level, csv2)
+  if (se == 0) {
+    uncertainty <- paste(sQuote(labels[-1L], q = FALSE), collapse = " and ")
+    audit_table_error(input$rows, uncertainty, "the benchmark standard error must be positive")
+  }
+  list(estimate = estimate, se = se, columns = unname(labels))
+}
+
 audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
                         moe_level = 0.90, ci_level = 0.95, csv2 = FALSE) {
   if (!is.logical(csv2) || length(csv2) != 1L || is.na(csv2)) {
@@ -469,6 +488,16 @@ audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.
          call. = FALSE)
   }
 
+  reference <- NULL
+  if (is.character(benchmark) && length(benchmark) == 1L && !is.na(benchmark)) {
+    if (!missing(benchmark_se)) {
+      stop("Omit benchmark_se when benchmark is a CSV path", call. = FALSE)
+    }
+    reference <- read_benchmark_csv(benchmark, moe_level, ci_level, csv2)
+    benchmark <- reference$estimate
+    benchmark_se <- reference$se
+  }
+
   local <- regional_total_fit(total, se)
   audit <- benchmark_audit(local, 1, benchmark_se, 1, radius)
   interval <- robust_interval(local, benchmark, 1, benchmark_se, 1, radius, level)
@@ -489,7 +518,9 @@ audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.
                            radius = radius, width_reduction = (se - interval$sd) / se),
                       class = "benchmarkaudit_table")
   attr(result, "sampling_se") <- c(se, benchmark_se)
+  attr(result, "source_centers") <- unname(c(total, benchmark))
   attr(result, "input_columns") <- unname(labels)
+  if (!is.null(reference)) attr(result, "benchmark_columns") <- reference$columns
   if (total == benchmark) attr(result, "totals_match") <- TRUE
 
   # The difference has its largest SE at correlation -radius.
@@ -568,13 +599,16 @@ print_audit_review <- function(review) {
       "\n", sep = "")
 }
 
-audit_row <- function(x, units = NA_character_, design = NULL) {
+audit_row <- function(x, units = NA_character_, design = NULL, centers = FALSE) {
   if (!inherits(x, "benchmarkaudit_table")) {
     stop("x must be the result of audit_table()", call. = FALSE)
   }
   if (!is.character(units) || length(units) != 1L ||
       (!is.na(units) && !nzchar(trim_audit_field(units)))) {
     stop("units must be one nonempty string or NA_character_", call. = FALSE)
+  }
+  if (!is.logical(centers) || length(centers) != 1L || is.na(centers)) {
+    stop("centers must be TRUE or FALSE", call. = FALSE)
   }
 
   comparison <- x$comparison
@@ -599,6 +633,14 @@ audit_row <- function(x, units = NA_character_, design = NULL) {
     adopted_center = x$interval$center,
     benchmark_weight = x$interval$benchmark_weight
   )
+  if (centers) {
+    source_centers <- attr(x, "source_centers", exact = TRUE)
+    if (is.null(source_centers)) {
+      stop("Run audit_table() again to record the direct and benchmark centers.", call. = FALSE)
+    }
+    row$direct_center <- source_centers[1L]
+    row$benchmark_center <- source_centers[2L]
+  }
   if (is.null(design)) return(row)
   cbind(row, audit_review_fields(x, design))
 }
@@ -641,6 +683,11 @@ print.benchmarkaudit_table <- function(x, ..., details = FALSE, design = NULL) {
   input_columns <- attr(x, "input_columns", exact = TRUE)
   if (!is.null(input_columns)) {
     cat("Input columns: ", paste(sQuote(input_columns, q = FALSE), collapse = ", "), ".\n", sep = "")
+  }
+  benchmark_columns <- attr(x, "benchmark_columns", exact = TRUE)
+  if (!is.null(benchmark_columns)) {
+    cat("Benchmark columns: ", paste(sQuote(benchmark_columns, q = FALSE), collapse = ", "),
+        ".\n", sep = "")
   }
   cat("\n", format(100 * x$interval$level, trim = TRUE),
       "% confidence intervals in input units\n", sep = "")

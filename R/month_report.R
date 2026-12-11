@@ -53,7 +53,8 @@ write_month_report <- function(report, output, csv, release_inputs = NULL, hando
 }
 
 audit_month <- function(counties, states, output, sources = NULL, review = NULL, signoff = FALSE,
-                        replicates = FALSE, state_names = NULL, title = NULL) {
+                        replicates = FALSE, state_names = NULL, title = NULL,
+                        keep_empty_columns = FALSE) {
   if (!is.character(output) || length(output) != 1L || is.na(output) ||
       !grepl("\\.(csv|md)$", ascii_tolower(output))) {
     stop("Give the output file a .csv or .md extension.", call. = FALSE)
@@ -79,6 +80,13 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
     stop("Set replicates to TRUE or FALSE.", call. = FALSE)
   }
   csv <- endsWith(ascii_tolower(output), ".csv")
+  if (!is.logical(keep_empty_columns) || length(keep_empty_columns) != 1L || is.na(keep_empty_columns)) {
+    stop("Set keep_empty_columns to TRUE or FALSE.", call. = FALSE)
+  }
+  if (keep_empty_columns && (!csv || !is.null(sources) || !is.null(review) || replicates)) {
+    stop("Use keep_empty_columns = TRUE for a monthly review CSV based on input margins.",
+         call. = FALSE)
+  }
   if ((!is.null(state_names) || !is.null(title)) && (csv || !is.null(review))) {
     stop("Use state_names and title only for a Markdown review or release.",
          call. = FALSE)
@@ -195,7 +203,8 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
     table[["Checks to complete"]] <- report[["Checks to complete"]]
     month_review_markdown(table, notes, "# Monthly health review", title, state_names)
   }
-  write_month_report(report, output, csv, handoff = handoff)
+  keep_columns <- if (keep_empty_columns) names(report) else character()
+  write_month_report(report, output, csv, handoff = handoff, keep_columns = keep_columns)
 
   pending <- report[["Review status"]] == "Review needed"
   cat(sum(pending), " of ", nrow(report), " groups need review.\n", sep = "")

@@ -163,6 +163,51 @@ Direct total 225.87
 Adopted      197.38
 ```
 
+### Read a published total from a separate CSV
+
+Pass a one-row benchmark CSV in place of the numeric benchmark and its
+standard error. Both CSVs use the same delimiter and uncertainty conventions.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+writeLines(c("area,estimate,RSE (%)", "North Ridge,4050,3.2",
+             "Lake District,2820,3.8", "West Range,3515,4.1"), "forest-districts.csv")
+writeLines(c("estimate,RSE (%),period", "10420,1.6,2026-12-06"), "forest-total.csv")
+result <- audit_table("forest-districts.csv", "forest-total.csv")
+fields <- c("choice", "adopted_center", "adopted_lower", "adopted_upper", "units")
+write.csv(audit_row(result, units = "hectares")[fields], stdout(), row.names = FALSE)
+'
+```
+
+```text
+"choice","adopted_center","adopted_lower","adopted_upper","units"
+"benchmark",10420,10093.2348044975,10746.7651955025,"hectares"
+```
+
+### Include both source estimates in an audit CSV
+
+Use `centers = TRUE` to append `direct_center` and `benchmark_center` for
+reconciliation. The columns give the source point estimates in input units.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+writeLines(c("Region,Estimate,Standard error", "North Coast,42180,680",
+             "Central,33840,780", "Lake District,19875,555", "Southern,29410,745"), "member-regions.csv")
+result <- audit_table("member-regions.csv", 124960, 960)
+weekly <- audit_row(result, units = "members", centers = TRUE)
+columns <- c("choice", "direct_center", "benchmark_center", "adopted_center",
+             "adopted_lower", "adopted_upper")
+write.csv(weekly[columns], stdout(), row.names = FALSE)
+'
+```
+
+```text
+"choice","direct_center","benchmark_center","adopted_center","adopted_lower","adopted_upper"
+"benchmark",125305,124960,124960,123078.434574842,126841.565425158
+```
+
 ## Audit published ACS margins
 
 For Delaware poverty counts from 2020–2024 ACS B17001, the state count equals
@@ -198,7 +243,7 @@ Rscript --vanilla -e 'args(benchmarkaudit::audit_row)'
 ```
 
 ```text
-function (x, units = NA_character_, design = NULL)
+function (x, units = NA_character_, design = NULL, centers = FALSE)
 NULL
 ```
 
@@ -294,6 +339,28 @@ The CSV includes the design notes and omits columns with no values. Its
 Use `review.md` as the output path for a short table of keys, model results
 and open checks, with units and levels above the table. When importing the
 CSV into Excel, set `STATEFP` and `GEOID` to Text to keep the leading zeros.
+
+For a recurring import of a review CSV based on input margins, set
+`keep_empty_columns = TRUE` to retain every column in its usual position.
+This example keeps the empty `Checks to complete` column for state `00`.
+
+```r
+for (area in c("counties", "states")) {
+  table <- read.csv(paste0("health-", area, ".csv"), colClasses = "character")
+  write.csv(subset(table, STATEFP == "00"), paste0("state-00-", area, ".csv"), row.names = FALSE)
+}
+benchmarkaudit::audit_month("state-00-counties.csv", "state-00-states.csv", "dashboard-review.csv",
+                            keep_empty_columns = TRUE)
+dashboard <- read.csv("dashboard-review.csv", colClasses = "character", check.names = FALSE,
+                      fileEncoding = "UTF-8-BOM")
+cat("Checks to complete:", sum(nzchar(dashboard[["Checks to complete"]])), "nonempty cells\n")
+```
+
+```text
+0 of 2 groups need review.
+Wrote dashboard-review.csv
+Checks to complete: 0 nonempty cells
+```
 
 Use `title` and `state_names` to label a Markdown review for its readers.
 Supply a CSV with `STATEFP` and `STATE_NAME`. Unmapped codes display on their own.

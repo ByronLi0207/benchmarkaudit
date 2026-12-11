@@ -130,3 +130,76 @@ check_month_report <- function() {
 }
 check_month_report()
 cat("PASS monthly CSV and Markdown preserve keys, design checks and an independently calculated interval\n")
+
+check_month_csv_schema <- function() {
+  folder <- tempfile()
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE))
+  files <- file.path(folder, c("counties.csv", "states.csv", "compact.csv", "dashboard.csv"))
+  header <- "PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N"
+  writeLines(c(header, "2026-11,33,33001,Hearing difficulty,Older residents,1400,180"), files[1L])
+  writeLines(c(paste0(header, ",COUNTY_CALIBRATED,COUNTY_ERROR_ASSUMPTION,",
+                      "COUNTY_ERROR_BASIS,RADIUS,RADIUS_BASIS"),
+               paste0("2026-11,33,33000,Hearing difficulty,Older residents,1410,170,",
+                      "no,uncorrelated,Independent county sampling,1,")), files[2L])
+  invisible(capture.output(result <- audit_month(files[1L], files[2L], files[3L])))
+  invisible(capture.output(audit_month(files[1L], files[2L], files[4L], keep_empty_columns = TRUE)))
+  read_report <- function(path) {
+    utils::read.csv(path, colClasses = "character", check.names = FALSE, fileEncoding = "UTF-8-BOM")
+  }
+  compact <- read_report(files[3L])
+  dashboard <- read_report(files[4L])
+  stopifnot(identical(names(dashboard), names(result)),
+            identical(dashboard[["Checks to complete"]], ""),
+            !"Checks to complete" %in% names(compact),
+            identical(dashboard[names(compact)], compact))
+}
+check_month_csv_schema()
+cat("PASS monthly review CSV can preserve empty columns for recurring imports\n")
+
+check_month_csv_schema_edges <- function() {
+  folder <- tempfile()
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE))
+  counties <- file.path(folder, "counties.csv")
+  states <- file.path(folder, "states.csv")
+  output <- file.path(folder, "review.CSV")
+  header <- "PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N,STATE_FIPS,COUNT_PEOPLE"
+  state_header <- paste0(header, ",COUNTY_CALIBRATED,COUNTY_ERROR_ASSUMPTION,",
+                         "COUNTY_ERROR_BASIS,RADIUS,RADIUS_BASIS")
+  write_input <- function(path, header, row) {
+    content <- paste0("\ufeff", header, "\r\n", row, "\r\n")
+    writeBin(charToRaw(enc2utf8(content)), path)
+  }
+  read_report <- function() {
+    utils::read.csv(output, colClasses = "character", check.names = FALSE, fileEncoding = "UTF-8-BOM")
+  }
+  write_input(counties, header, '2026/11/30,01,01001,Cafe\u0301 services,Older residents,"1,250.50",50,99,999')
+  state <- '11/30/2026,01,01000,Caf\u00e9 services,Older residents,"1,260.50",40,99,999,no'
+  write_input(states, state_header, paste0(state, ',uncorrelated,"Caf\u00e9 survey, memo ""A""",1,'))
+  invisible(capture.output(audit_month(counties, states, output, keep_empty_columns = TRUE)))
+  cleared <- read_report()
+  stopifnot(cleared$STATEFP == "01", cleared$GEOID == "01000", cleared$PERIOD == "11/30/2026",
+            cleared$INDICATOR == "Caf\u00e9 services", cleared[["County sum"]] == "1250.5",
+            cleared[["Model estimate"]] == "1260.5", cleared[["Checks to complete"]] == "",
+            cleared[["County error basis"]] == 'Caf\u00e9 survey, memo "A"')
+
+  open <- paste0(state, ",unknown,,0.4,")
+  write_input(states, state_header, open)
+  invisible(capture.output(audit_month(counties, states, output, keep_empty_columns = TRUE)))
+  pending <- read_report()
+  stopifnot(identical(names(pending), names(cleared)), pending[["County error basis"]] == "",
+            pending[["Overlap radius basis"]] == "", nzchar(pending[["Checks to complete"]]))
+
+  previous <- readBin(output, "raw", file.size(output))
+  for (invalid in list(c(state_header, sub('"1,260.50"', "", open, fixed = TRUE), "value is missing"),
+                       c(state_header, sub('"1,260.50"', '"12,50"', open, fixed = TRUE), "invalid comma grouping"),
+                       c(sub("STATEFP", "State FIPS", state_header, fixed = TRUE), open, "duplicate column"))) {
+    write_input(states, invalid[1L], invalid[2L])
+    error <- tryCatch(audit_month(counties, states, output, keep_empty_columns = TRUE), error = conditionMessage)
+    stopifnot(is.character(error), grepl(invalid[3L], error, fixed = TRUE),
+              identical(readBin(output, "raw", file.size(output)), previous))
+  }
+}
+check_month_csv_schema_edges()
+cat("PASS fixed monthly review columns survive spreadsheet exports and preserve prior output on input errors\n")

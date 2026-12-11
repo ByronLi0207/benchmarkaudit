@@ -10,7 +10,7 @@ audit_table(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
 
 moe_to_se(moe, level = 0.90)
 
-audit_row(x, units = NA_character_, design = NULL)
+audit_row(x, units = NA_character_, design = NULL, centers = FALSE)
 
 \method{print}{benchmarkaudit_table}(x, ..., details = FALSE, design = NULL)
 }
@@ -29,26 +29,33 @@ audit_row(x, units = NA_character_, design = NULL)
   allow repeated horizontal spaces. Other columns are ignored. If an import
   appends a suffix such as \code{.1} to a matching data frame column, pass the
   original CSV to check the headers or rename the unrelated column.}
-  \item{benchmark}{An estimate of the sum of the same regions, in the same units.}
-  \item{benchmark_se}{Positive standard error of the benchmark. If given a
-  benchmark margin of error, convert it with \code{moe_to_se()}.}
+  \item{benchmark}{An estimate of the sum of the same regions, in the same units,
+  or a UTF-8 CSV with exactly one data row. A benchmark CSV uses the same
+  estimate and uncertainty headers as the regional input.}
+  \item{benchmark_se}{Positive standard error of a numeric benchmark. If given a
+  benchmark margin of error, convert it with \code{moe_to_se()}. Omit this
+  argument when passing a benchmark CSV.}
   \item{radius}{An assumed bound between zero and one on sampling overlap.
   The default of one allows the full range.}
   \item{level}{Central confidence level, strictly between zero and one. For
   \code{audit_table()}, this is the level of the output intervals. For
   \code{moe_to_se()}, it is the level at which the margins were calculated.}
-  \item{moe_level}{Central confidence level of the regional margins of error,
+  \item{moe_level}{Central confidence level of the input margins of error,
   strictly between zero and one. Used when the input has a \code{moe} column
   and no \code{se} column.}
   \item{ci_level}{Central confidence level of the input confidence limits,
   strictly between zero and one. Used when the limits supply the uncertainty.}
-  \item{csv2}{Use \code{TRUE} for a CSV path with semicolon separators and
-  decimal commas. Omit thousands separators in these files.}
+  \item{csv2}{Use \code{TRUE} for a regional CSV path with semicolon separators
+  and decimal commas. The same format applies to a benchmark CSV if supplied.
+  Omit thousands separators in these files.}
   \item{moe}{Numeric vector of finite, nonnegative margins of error (half
   widths of two-sided normal intervals).}
   \item{x}{An object returned by \code{audit_table()}.}
   \item{units}{Optional nonempty label for the units of the input estimates.
   If omitted, the label is missing.}
+  \item{centers}{Use \code{TRUE} to include the original direct and benchmark
+  point estimates in the export. Recreate a previously saved audit if it
+  predates these fields.}
   \item{...}{Additional arguments passed to the print methods for the
   interval comparison and, when shown, the diagnostics.}
   \item{details}{Logical. Print the full audit and adopted interval diagnostics
@@ -164,6 +171,9 @@ The print method returns \code{x} invisibly.
 }
 The endpoints and widths are in the input units and are returned at full
 precision.
+
+With \code{centers = TRUE}, the row also includes \code{direct_center}
+and \code{benchmark_center}, in the input units.
 
 With \code{design} supplied, the row also includes \code{county_calibrated},
 \code{county_error_model}, \code{county_error_assumption},
