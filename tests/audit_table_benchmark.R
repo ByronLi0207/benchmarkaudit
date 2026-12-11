@@ -57,3 +57,38 @@ test_benchmark_csv_boundaries <- function() {
 
 test_benchmark_csv_boundaries()
 cat("PASS benchmark CSV validates row count, numeric format and column conflicts\n")
+
+test_benchmark_moe_levels <- function() {
+  districts <- tempfile(fileext = ".csv")
+  city <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(districts, city)))
+  writeLines(c("area,estimate,moe,Standard error",
+               "Core,6480,470,unused", "North,4730,390,unused", "South,3675,365,unused"),
+             districts)
+  writeLines(c("estimate,moe,Point estimate,Standard error", "15020,650,unused,unused"), city)
+
+  mixed <- audit_table(districts, city, moe_level = 0.95, benchmark_moe_level = 0.90)
+  expected <- audit_table(districts, 15020, 650 / stats::qnorm(0.95), moe_level = 0.95)
+  row <- audit_row(mixed, centers = TRUE)
+  stopifnot(isTRUE(all.equal(row, audit_row(expected, centers = TRUE), tolerance = 1e-12)),
+            identical(row$choice, "direct"),
+            identical(row$direct_center, 14885),
+            identical(attr(mixed, "benchmark_columns"), c("estimate", "moe")))
+
+  shared <- audit_table(districts, city, moe_level = 0.95)
+  explicit_shared <- audit_table(districts, city, moe_level = 0.95, benchmark_moe_level = 0.95)
+  stopifnot(identical(audit_row(shared), audit_row(explicit_shared)),
+            identical(audit_row(shared)$choice, "benchmark"))
+
+  invalid <- tryCatch(audit_table(districts, city, benchmark_moe_level = 1),
+                      error = conditionMessage)
+  stopifnot(identical(invalid, "benchmark_moe_level must be strictly between zero and one"))
+
+  writeLines(c("estimate,se,moe", "15020,380,unused"), city)
+  se <- audit_table(districts, city, moe_level = 0.95, benchmark_moe_level = 0.90)
+  expected <- audit_table(districts, 15020, 380, moe_level = 0.95)
+  stopifnot(identical(audit_row(se), audit_row(expected)))
+}
+
+test_benchmark_moe_levels()
+cat("PASS benchmark CSV can use a different input margin level\n")

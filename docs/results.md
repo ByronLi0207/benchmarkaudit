@@ -166,7 +166,7 @@ Adopted      197.38
 ### Read a published total from a separate CSV
 
 Pass a one-row benchmark CSV in place of the numeric benchmark and its
-standard error. Both CSVs use the same delimiter and uncertainty conventions.
+standard error. Both CSVs use the same delimiter and column conventions.
 
 ```sh
 Rscript --vanilla -e '
@@ -183,6 +183,30 @@ write.csv(audit_row(result, units = "hectares")[fields], stdout(), row.names = F
 ```text
 "choice","adopted_center","adopted_lower","adopted_upper","units"
 "benchmark",10420,10093.2348044975,10746.7651955025,"hectares"
+```
+
+When two CSVs supply margins of error at different confidence levels, set
+`moe_level` for the regions and `benchmark_moe_level` for the benchmark.
+The benchmark defaults to `moe_level`, and `level` sets the output confidence level.
+
+```sh
+Rscript --vanilla -e '
+library(benchmarkaudit)
+writeLines(c("area,estimate,moe", "Core,6480,470",
+             "North,4730,390", "South,3675,365"), "commute-districts.csv")
+writeLines(c("estimate,moe", "15020,650"), "commute-city.csv")
+result <- audit_table("commute-districts.csv", "commute-city.csv",
+                      moe_level = 0.95, benchmark_moe_level = 0.90)
+fields <- c("choice", "direct_center", "benchmark_center", "adopted_center",
+            "adopted_lower", "adopted_upper", "units")
+write.csv(audit_row(result, units = "commuters", centers = TRUE)[fields],
+          stdout(), row.names = FALSE)
+'
+```
+
+```text
+"choice","direct_center","benchmark_center","adopted_center","adopted_lower","adopted_upper","units"
+"direct",14885,15020,14885,14173.5050948882,15596.4949051118,"commuters"
 ```
 
 ### Include both source estimates in an audit CSV

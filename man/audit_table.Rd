@@ -6,7 +6,8 @@
 \title{Audit a Benchmark for a Regional Sum}
 \usage{
 audit_table(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
-            moe_level = 0.90, ci_level = 0.95, csv2 = FALSE)
+            moe_level = 0.90, ci_level = 0.95, csv2 = FALSE,
+            benchmark_moe_level = moe_level)
 
 moe_to_se(moe, level = 0.90)
 
@@ -40,7 +41,7 @@ audit_row(x, units = NA_character_, design = NULL, centers = FALSE)
   \item{level}{Central confidence level, strictly between zero and one. For
   \code{audit_table()}, this is the level of the output intervals. For
   \code{moe_to_se()}, it is the level at which the margins were calculated.}
-  \item{moe_level}{Central confidence level of the input margins of error,
+  \item{moe_level}{Central confidence level of the regional margins of error,
   strictly between zero and one. Used when the input has a \code{moe} column
   and no \code{se} column.}
   \item{ci_level}{Central confidence level of the input confidence limits,
@@ -48,6 +49,9 @@ audit_row(x, units = NA_character_, design = NULL, centers = FALSE)
   \item{csv2}{Use \code{TRUE} for a regional CSV path with semicolon separators
   and decimal commas. The same format applies to a benchmark CSV if supplied.
   Omit thousands separators in these files.}
+  \item{benchmark_moe_level}{Central confidence level, strictly between zero
+  and one, for a benchmark CSV whose uncertainty comes from \code{moe}.
+  Defaults to \code{moe_level}.}
   \item{moe}{Numeric vector of finite, nonnegative margins of error (half
   widths of two-sided normal intervals).}
   \item{x}{An object returned by \code{audit_table()}.}

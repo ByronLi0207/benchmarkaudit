@@ -315,7 +315,7 @@ reported_unit <- function(values, decimal_comma = FALSE) {
   10^(as.numeric(exponent) - decimals)
 }
 
-regional_standard_errors <- function(input, selected, labels, estimates, moe_level, ci_level,
+regional_standard_errors <- function(input, selected, labels, estimates, moe_multiplier, ci_level,
                                      decimal_comma) {
   field <- setdiff(names(selected), c("area", "estimate"))[1L]
   numbers <- function(field, nonnegative = FALSE, values = input$data[[selected[[field]]]], ...) {
@@ -378,7 +378,7 @@ regional_standard_errors <- function(input, selected, labels, estimates, moe_lev
   } else {
     errors <- numbers(field, nonnegative = TRUE)
     has_uncertainty <- errors > 0
-    if (field == "moe") errors <- errors / moe_cutoff(moe_level, "moe_level")
+    if (field == "moe") errors <- errors / moe_multiplier
   }
   # A true zero can participate in the regional sum. A rounded zero would hide
   # uncertainty when another row still has a positive standard error.
@@ -400,7 +400,7 @@ regional_total_fit <- function(total, se) {
                  design_projection = matrix(1)), class = "benchmarkaudit_local")
 }
 
-read_benchmark_csv <- function(path, moe_level, ci_level, csv2) {
+read_benchmark_csv <- function(path, moe_multiplier, ci_level, csv2) {
   input <- read_audit_csv(path, allow_empty = TRUE, separator = if (csv2) ";" else ",",
                           label = "benchmark")
   if (nrow(input$data) != 1L) {
@@ -412,7 +412,7 @@ read_benchmark_csv <- function(path, moe_level, ci_level, csv2) {
   labels <- stats::setNames(headers[selected], names(selected))
   estimate <- audit_table_numbers(input$data[[selected[["estimate"]]]], input$rows,
                                    sQuote(labels[["estimate"]], q = FALSE), decimal_comma = csv2)
-  se <- regional_standard_errors(input, selected, labels, estimate, moe_level, ci_level, csv2)
+  se <- regional_standard_errors(input, selected, labels, estimate, moe_multiplier, ci_level, csv2)
   if (se == 0) {
     uncertainty <- paste(sQuote(labels[-1L], q = FALSE), collapse = " and ")
     audit_table_error(input$rows, uncertainty, "the benchmark standard error must be positive")
@@ -421,7 +421,8 @@ read_benchmark_csv <- function(path, moe_level, ci_level, csv2) {
 }
 
 audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.95,
-                        moe_level = 0.90, ci_level = 0.95, csv2 = FALSE) {
+                        moe_level = 0.90, ci_level = 0.95, csv2 = FALSE,
+                        benchmark_moe_level = moe_level) {
   if (!is.logical(csv2) || length(csv2) != 1L || is.na(csv2)) {
     stop("csv2 must be TRUE or FALSE", call. = FALSE)
   }
@@ -466,7 +467,8 @@ audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.
 
   estimates <- audit_table_numbers(input$data[[selected[["estimate"]]]], input$rows,
                                    sQuote(labels[["estimate"]], q = FALSE), decimal_comma = csv2)
-  errors <- regional_standard_errors(input, selected, labels, estimates, moe_level, ci_level, csv2)
+  errors <- regional_standard_errors(input, selected, labels, estimates,
+                                     moe_cutoff(moe_level, "moe_level"), ci_level, csv2)
   if (any(estimates < 0) && any(estimates > 0)) {
     # Combine large signed estimates before small terms, in a fixed order.
     # Use the same compensated arithmetic as the interval center.
@@ -493,7 +495,9 @@ audit_table <- function(regions, benchmark, benchmark_se, radius = 1, level = 0.
     if (!missing(benchmark_se)) {
       stop("Omit benchmark_se when benchmark is a CSV path", call. = FALSE)
     }
-    reference <- read_benchmark_csv(benchmark, moe_level, ci_level, csv2)
+    level_argument <- if (missing(benchmark_moe_level)) "moe_level" else "benchmark_moe_level"
+    reference <- read_benchmark_csv(benchmark, moe_cutoff(benchmark_moe_level, level_argument),
+                                    ci_level, csv2)
     benchmark <- reference$estimate
     benchmark_se <- reference$se
   }
