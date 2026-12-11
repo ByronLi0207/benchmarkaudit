@@ -8,7 +8,7 @@
   const pct = (value, digits = 2) => finite(value) ? (100 * value).toFixed(digits) + "%" : "—";
   const analyticPct = (value, certain = false) => {
     const formatted = pct(value);
-    return formatted === "100.00%" && certain !== true ? "<100%" : formatted;
+    return formatted === "100.00%" && certain !== true ? ">99.99%" : formatted;
   };
   const coverageText = (interval) => analyticPct(
     interval?.analyticCoverage ?? interval?.coverage, interval?.analyticCertain);
@@ -82,10 +82,18 @@
       if (directSe <= 0 || publishedSe <= 0) throw new Error("Enter a positive standard error for each total.");
       if (radius < 0 || radius > 1) throw new Error("Enter an overlap radius from 0 to 1.");
       const result = checkTotal(direct, directSe, published, publishedSe, radius);
-      if (![result.center, result.lower, result.upper].every(finite)) {
+      const values = [result.center, result.lower, result.upper];
+      if (!values.every(finite)) {
         throw new Error("Rescale both totals and standard errors, for example by dividing all four numbers by 1,000.");
       }
-      const readable = (value) => Math.abs(value) > 0 && Math.abs(value) < 0.01 ? value.toPrecision(4) : decimal(value);
+      const digits = values.every((value) => Math.abs(value) >= 1000) && result.upper - result.lower >= 1 ? 0 : 2;
+      const numberFormat = new Intl.NumberFormat("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits});
+      const readable = (value) => {
+        const magnitude = Math.abs(value);
+        if (magnitude > 0 && magnitude < 0.01) return value.toPrecision(4);
+        if (magnitude >= 1e21) return String(value);
+        return numberFormat.format(value === 0 ? 0 : value);
+      };
       fill("own-verdict", result.verdict);
       fill("own-center", readable(result.center));
       fill("own-lower", readable(result.lower));

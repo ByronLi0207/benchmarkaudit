@@ -74,6 +74,15 @@ async function run() {
       return result.result.value;
     };
     await poll(() => evaluate(() => !!document.querySelector("#chart .point-label")));
+    const faviconLoads = await evaluate(async () => {
+      const icon = document.querySelector('link[rel~="icon"]');
+      if (!icon) return false;
+      const image = new Image();
+      image.src = icon.href;
+      await image.decode();
+      return image.naturalWidth > 0;
+    });
+    assert.ok(faviconLoads, "Page favicon: Chrome must be able to load the declared icon");
     const exampleLinks = await evaluate(() => {
       const chart = document.getElementById("explorer");
       const sources = document.getElementById("references");
@@ -87,8 +96,36 @@ async function run() {
     for (const example of ["README.md#check-a-regional-total-from-a-csv", "docs/case-sahie-texas.md"]) {
       assert.ok(exampleLinks.includes(github + example), "The chart must link to " + example + " before Sources.");
     }
+    const oppositeCoverage = await evaluate(() => {
+      const direction = document.getElementById("direction");
+      const initial = direction.value;
+      direction.value = "opposite";
+      direction.dispatchEvent(new Event("change"));
+      const readout = document.getElementById("figure-readout").textContent;
+      direction.value = initial;
+      direction.dispatchEvent(new Event("change"));
+      return readout;
+    });
+    assert.match(oppositeCoverage, /coverage is >99\.99% under independence, 95\.00% with known covariance, and >99\.99% for the budget-only interval\./,
+      "Opposite direction coverage: show a two-decimal bound for coverage near 100%");
     for (const width of [1280, 390, 320]) {
       await command("Emulation.setDeviceMetricsOverride", {width, height: 1000, mobile: false, deviceScaleFactor: 1});
+      const form = await evaluate(() => {
+        const controls = [...document.querySelectorAll("#total-form input, #total-form button")];
+        const select = document.getElementById("direction");
+        const selectStyle = getComputedStyle(select);
+        const boxes = controls.map((control) => control.getBoundingClientRect());
+        return {
+          styled: controls.every((control, index) => {
+            const style = getComputedStyle(control);
+            return style.fontFamily === selectStyle.fontFamily && style.fontSize === selectStyle.fontSize &&
+              style.borderTopStyle === "solid" && boxes[index].height >= select.getBoundingClientRect().height;
+          }),
+          aligned: boxes.every(({left}) => Math.abs(left - boxes[0].left) < 1)
+        };
+      });
+      assert.ok(form.styled, width + "px: Own total controls must match the chart control typography and size");
+      if (width <= 390) assert.ok(form.aligned, width + "px: Own total fields and button must align on a narrow screen");
       for (const mode of ["coverage", "gain"]) {
         const context = width + "px, " + mode;
         const expectedSeries = mode === "coverage" ? "budget-only" : "minimum-gain";
@@ -147,12 +184,19 @@ async function run() {
       numbers <- unlist(row[c("adopted_center", "adopted_lower", "adopted_upper", "width_reduction")])
       cat(row$choice, format(numbers, digits = 17, trim = TRUE), sep = "\\t")
     `;
+    const countFormat = {pattern: /^\d{1,3}(,\d{3})+$/, tolerance: 0.500001};
+    const decimalFormat = {pattern: /^\d{1,3}(,\d{3})*\.\d{2}$/, tolerance: 0.005001};
+    const scientificFormat = {pattern: /^\d(?:\.\d+)?e\+\d+$/};
     const cases = [
-      ["12,500", "607.956832", "12,660", "607.956832", "0"],
-      ["12,500", "607.956832", "12,660", "800", "1"],
-      ["12,500", "900", "12,660", "250", "0.6"],
-      ["12,500", "100", "18,800", "150", "0.5"],
-      ["12,500", "608", "12,500", "608", "1"]
+      [["12,500", "607.956832", "12,660", "607.956832", "0"], countFormat],
+      [["12,500", "607.956832", "12,660", "800", "1"], countFormat],
+      [["12,500", "900", "12,660", "250", "0.6"], countFormat],
+      [["12,500", "100", "18,800", "150", "0.5"], countFormat],
+      [["12,500", "608", "12,500", "608", "1"], countFormat],
+      [["2,719,600", "29,500", "2,719,800", "29,566.87", "0.6"], countFormat],
+      [["0.2", "0.02", "0.25", "0.02", "0.6"], decimalFormat],
+      [["1,000,000", "0.1", "1,000,000", "0.1", "1"], decimalFormat],
+      [["1e50", "1e48", "1.01e50", "1e48", "1"], scientificFormat]
     ];
     const verdicts = {
       direct: "the direct total",
@@ -160,7 +204,7 @@ async function run() {
       weighted: "a weighted total",
       review: "Check the period and coverage"
     };
-    for (const inputs of cases) {
+    for (const [inputs, format] of cases) {
       const [choice, center, lower, upper, reduction] = execFileSync(
         process.env.R_SCRIPT || "Rscript", ["--vanilla", "-e", cliResult, ...inputs],
         {cwd: root, encoding: "utf8"}).trim().split("\t");
@@ -173,14 +217,18 @@ async function run() {
         const text = (id) => document.getElementById("own-" + id).textContent;
         return {
           verdict: text("verdict"),
-          numbers: ["center", "lower", "upper"].map(text).map(Number),
+          numbers: ["center", "lower", "upper"].map(text),
           width: text("width"),
           visible: !document.getElementById("own-interval").hidden
         };
       }, inputs);
       assert.ok(result.visible && result.verdict.includes(verdicts[choice]), JSON.stringify(result));
       for (const [index, expected] of [center, lower, upper].entries()) {
-        assert.ok(Math.abs(result.numbers[index] - Number(expected)) < 0.0051, JSON.stringify(result));
+        const actual = result.numbers[index];
+        assert.match(actual, format.pattern, "Own total number format: group thousands and use consistent precision");
+        const reference = Number(expected);
+        const tolerance = format.tolerance ?? Math.abs(reference) * 5e-15;
+        assert.ok(Math.abs(Number(actual.replaceAll(",", "")) - reference) <= tolerance, JSON.stringify(result));
       }
       if (Number(reduction) < 1e-12) {
         assert.match(result.width, /same width/);
@@ -197,7 +245,7 @@ async function run() {
       };
     });
     assert.ok(invalid.hidden && invalid.verdict.includes("Regional total needs a number"), JSON.stringify(invalid));
-    console.log("Own totals: five browser results match the R command and invalid grouping is rejected.");
+    console.log("Own totals: formatted browser results match the R command and invalid grouping is rejected.");
   } finally {
     socket?.close();
     if (!spawnError && browser.exitCode === null) {

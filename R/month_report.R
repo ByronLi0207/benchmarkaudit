@@ -169,7 +169,7 @@ audit_month <- function(counties, states, output, sources = NULL, review = NULL,
         handoff <- month_release_markdown(release, paths, signoff = TRUE, checksums = checksums)
         handoff$title <- "# Monthly health release"
       }
-      write_month_report(release, output, csv, handoff = handoff)
+      write_month_report(release, output, csv, release_inputs = paths, handoff = handoff)
     } else {
       write_month_report(release, output, csv, release_inputs = paths)
     }

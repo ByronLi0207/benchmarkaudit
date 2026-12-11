@@ -111,6 +111,10 @@ check_month_selection <- function() {
                "column", "Run the monthly review again", choices)
   write_utf8(c(state_header, state_rows), states)
 
+  # A signed release keeps its full header even when every choice is pending.
+  invisible(capture.output(audit_month(counties, states, release, sources = choices, signoff = TRUE)))
+  pending <- read_csv(release)
+
   # The sheet becomes a legacy source file by filling in its `source` column.
   table$source[1:2] <- c(" Published state ", " MODEL ")
   write_csv(table[c(2L, 3L, 1L), ], choices)
@@ -120,6 +124,9 @@ check_month_selection <- function() {
   stopifnot(identical(unsigned$Source, c("Published state", "Model: weighted total", "")),
             identical(unsigned[["State FIPS"]], c("48", "04", "04")),
             !any(editable[3:5] %in% names(unsigned)))
+  signed_columns <- c(names(unsigned), editable[3:5], fingerprint)
+  stopifnot(signed_release_header_stays_fixed = identical(names(pending), signed_columns),
+            all(pending[c("Source", "People", "Evidence", editable[3:5])] == ""))
 
   table$Evidence[1:2] <- c("Calibration note S1", 'Caf\u00e9 memo, "table 2"')
   table$Reviewer[1:2] <- "Reviewer A"
@@ -146,7 +153,7 @@ check_month_selection <- function() {
   tryCatch(invisible(capture.output(audit_month(counties, states, release, sources = choices, signoff = TRUE))),
            finally = Sys.setlocale("LC_CTYPE", locale))
   signed <- read_csv(release)
-  stopifnot(identical(signed$Source, unsigned$Source),
+  stopifnot(identical(names(signed), signed_columns), identical(signed$Source, unsigned$Source),
             identical(signed[["Release status"]], unsigned[["Release status"]]),
             identical(signed$Evidence, table$Evidence), identical(signed$Reviewer, table$Reviewer),
             identical(signed[["Confirmed on"]], c("2025-01-18", "2025-01-18", "")),
