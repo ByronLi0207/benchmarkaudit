@@ -2,7 +2,7 @@
 \alias{audit_month}
 \title{Review a Monthly Health Release}
 \usage{
-audit_month(counties, states, output, sources = NULL)
+audit_month(counties, states, output, sources = NULL, review = NULL, signoff = FALSE)
 }
 \arguments{
   \item{counties}{Path to a UTF-8 CSV with one row per county and group.}
@@ -12,6 +12,10 @@ audit_month(counties, states, output, sources = NULL)
   \item{sources}{Optional path to a UTF-8 CSV with reviewer-confirmed sources.
   Supply the group keys and a \code{SOURCE} column to write a release table.
   Add an optional \code{EVIDENCE} column for a source or review reference.}
+  \item{review}{Optional path to a monthly review CSV from the same inputs.
+  Supply it instead of \code{sources} to make a source choices table.}
+  \item{signoff}{Set to \code{TRUE} with \code{sources} to require signoff
+  fields for each selected source and record them in the release.}
 }
 \description{
 Compare county sums with state health estimates in people. Record the model
@@ -57,6 +61,20 @@ Review CSVs omit columns with no values. Release CSVs keep a fixed set of
 columns and leave unused fields blank. The release Markdown uses state FIPS
 as the state key. The release CSV also keeps the original state GEOID.
 
+The source choices CSV shows the published state count and 90\% margin of
+error, model count and 95\% bounds where available, and the next step for each
+group. Fill in \code{source} and \code{Evidence} and pass the CSV as
+\code{sources}. Keep the four group keys and the input checksums. Choose
+Markdown output for a compact view of the candidates.
+
+A signed release requires \code{Evidence}, \code{Reviewer}, \code{Confirmed on}
+and \code{Input version} on each row with a selected source. Enter a full
+date and a version label for the county and state files. When the source
+choices file includes reviewed input checksums, they must match both input
+files. The signed Markdown keeps shared signoff fields and file checksums
+above the table. The signed CSV includes each selected row's signoff fields
+and gives the input checksums once. The signed CSV omits unused columns.
+
 Monthly inputs also accept \code{release_month}, \code{state_fips},
 \code{county_fips} (or \code{state_geoid} in the state file), \code{measure},
 \code{population}, \code{count_people} and \code{margin90_people} for the seven
@@ -68,5 +86,7 @@ Invisibly returns a data frame with one row per group in state file order.
 The review data include the original state keys, modeled results, units,
 parameters and open checks. The release data include the keys, release
 status, confirmed source, count, uncertainty, next step and evidence reference.
+Source choices include the group keys, candidate figures, next step and fields
+to fill in. A signed release also includes the recorded signoff fields.
 }
 \seealso{\code{\link{audit_row}()} for review notes on a single result.}

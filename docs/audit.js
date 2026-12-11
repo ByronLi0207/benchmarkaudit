@@ -24,6 +24,82 @@
     compareLabel: "#5c6530"
   };
 
+  function readTotalInput(id, label) {
+    const value = byId(id).value.trim();
+    const number = Number(value.replaceAll(",", ""));
+    if (!/^[+-]?(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ||
+        !finite(number)) {
+      throw new Error(label + " needs a number. Use a decimal point and group commas in threes, as in 1,250.5.");
+    }
+    return number;
+  }
+
+  function checkTotal(directTotal, directSe, publishedTotal, publishedSe, radius) {
+    // The greatest variance of a weighted total occurs at positive overlap.
+    // Scale the standard errors before comparing or squaring them.
+    const scale = Math.max(directSe, publishedSe);
+    const direct = directSe / scale;
+    const published = publishedSe / scale;
+    let weight = 0;
+    if (direct > radius * published) {
+      const variance = (direct - published) ** 2 + 2 * direct * published * (1 - radius);
+      weight = published <= radius * direct ? 1 : Math.min(1, direct * (direct - radius * published) / variance);
+    }
+    const directPart = (1 - weight) * directSe;
+    const publishedPart = weight * publishedSe;
+    const overlapPart = Math.sqrt(2 * radius) * Math.sqrt(directPart) * Math.sqrt(publishedPart);
+    const adoptedSe = Math.hypot(directPart, publishedPart, overlapPart);
+    const center = (1 - weight) * directTotal + weight * publishedTotal;
+    const margin = 1.959963984540054 * adoptedSe;
+    const gap = directTotal - publishedTotal;
+    const scaledGap = finite(gap) ? gap / scale : directTotal / scale - publishedTotal / scale;
+    const differenceSe = Math.hypot(direct, published, Math.sqrt(2 * radius * direct * published));
+    const choice = weight === 0 ? "the direct total" : weight === 1 ? "the benchmark alone" : "a weighted total";
+    const verdict = Math.abs(scaledGap) > 3 * differenceSe
+      ? "The totals are far apart. Check the period and coverage before choosing a total."
+      : gap === 0
+        ? "The regional total equals the published total. Check for prior benchmarking. The model selects " + choice + "."
+        : "Use " + choice + ".";
+    return {verdict, center, lower: center - margin, upper: center + margin,
+      reduction: Math.max(0, (directSe - adoptedSe) / directSe)};
+  }
+
+  const totalForm = byId("total-form");
+  const resultInterval = byId("own-interval");
+  totalForm.addEventListener("input", () => {
+    resultInterval.hidden = true;
+    fill("own-verdict", "");
+  });
+  totalForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    resultInterval.hidden = true;
+    try {
+      const direct = readTotalInput("own-direct", "Regional total");
+      const directSe = readTotalInput("own-direct-se", "Regional standard error");
+      const published = readTotalInput("own-benchmark", "Published total");
+      const publishedSe = readTotalInput("own-benchmark-se", "Published standard error");
+      const radius = readTotalInput("own-radius", "Overlap radius");
+      if (directSe <= 0 || publishedSe <= 0) throw new Error("Enter a positive standard error for each total.");
+      if (radius < 0 || radius > 1) throw new Error("Enter an overlap radius from 0 to 1.");
+      const result = checkTotal(direct, directSe, published, publishedSe, radius);
+      if (![result.center, result.lower, result.upper].every(finite)) {
+        throw new Error("Rescale both totals and standard errors, for example by dividing all four numbers by 1,000.");
+      }
+      const readable = (value) => Math.abs(value) > 0 && Math.abs(value) < 0.01 ? value.toPrecision(4) : decimal(value);
+      fill("own-verdict", result.verdict);
+      fill("own-center", readable(result.center));
+      fill("own-lower", readable(result.lower));
+      fill("own-upper", readable(result.upper));
+      fill("own-width", result.reduction > 0
+        ? "This interval is " + pct(result.reduction) + " narrower than the direct interval."
+        : "This interval has the same width as the direct interval.");
+      resultInterval.hidden = false;
+    } catch (error) {
+      fill("own-verdict", error.message);
+    }
+  });
+  byId("own-data").hidden = false;
+
   if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
     fill("loading", "The scenario data did not load. Reload the page. If you are using a local copy, keep data.js in the same folder as index.html.");
     return;

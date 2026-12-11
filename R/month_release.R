@@ -1,6 +1,60 @@
-read_month_sources <- function(path, state, states_path) {
+month_signoff_columns <- c("Reviewer", "Confirmed on", "Input version")
+
+read_month_signoff <- function(input, chosen, matched) {
+  columns <- c("Evidence", month_signoff_columns)
+  signed <- as.data.frame(matrix("", nrow = length(matched), ncol = length(month_signoff_columns)))
+  names(signed) <- month_signoff_columns
+  if (!length(chosen)) return(signed)
+
+  fields <- ascii_toupper(columns)
+  table <- month_columns(input, fields)
+  values <- lapply(table$data, function(column) month_note(column[chosen]))
+  names(values) <- columns
+  fixes <- c("enter the evidence for this source choice", "enter the reviewer name or ID",
+             "enter the confirmation date", "enter the version of the county and state inputs")
+  for (i in seq_along(columns)) {
+    missing <- match(TRUE, !nzchar(values[[i]]))
+    if (!is.na(missing)) {
+      audit_table_error(input$rows[chosen[missing]], sQuote(columns[i], q = FALSE), fixes[i])
+    }
+  }
+  values[["Confirmed on"]] <- month_period(values[["Confirmed on"]], input$rows[chosen],
+                                            sQuote("Confirmed on", q = FALSE), allow_month = FALSE)
+  signoff_row <- match(matched, chosen)
+  destination <- which(!is.na(signoff_row))
+  signed[destination, ] <- lapply(values[month_signoff_columns],
+                                  function(column) column[signoff_row[destination]])
+  signed
+}
+
+check_month_source_stamp <- function(input, checksums) {
+  headers <- ascii_toupper(trim_audit_field(names(input$data)))
+  field <- ascii_toupper(month_input_stamp_column)
+  if (!any(headers %in% c(field, "PUBLISHED PEOPLE"))) return(invisible(NULL))
+
+  column <- sQuote(month_input_stamp_column, q = FALSE)
+  fix <- "Run the monthly review again and regenerate the source choices."
+  if (!field %in% headers) {
+    audit_table_error(input$header, column, paste("reviewed input stamp is missing.", fix))
+  }
+  table <- month_columns(input, field)
+  values <- trim_audit_field(table$data[[field]])
+  stamped <- which(nzchar(values))
+  if (!length(stamped)) {
+    audit_table_error(input$header, column, paste("reviewed input stamp is blank.", fix))
+  }
+  if (length(stamped) > 1L) {
+    audit_table_error(input$rows[stamped[2L]], column, paste("keep one reviewed input stamp.", fix))
+  }
+  if (values[stamped] != month_input_stamp(checksums)) {
+    audit_table_error(input$rows[stamped], column, paste("county or state input has changed.", fix))
+  }
+}
+
+read_month_sources <- function(path, state, states_path, signoff = FALSE, checksums = NULL) {
   required <- c(month_group_columns, "SOURCE")
   input <- read_audit_csv(path, required_columns = required, raw_values = TRUE, allow_empty = TRUE)
+  if (signoff) check_month_source_stamp(input, checksums)
   if ("EVIDENCE" %in% ascii_toupper(trim_audit_field(names(input$data)))) {
     required <- c(required, "EVIDENCE")
   }
@@ -25,8 +79,16 @@ read_month_sources <- function(path, state, states_path) {
   }
   selected <- match(state$key, key)
   evidence <- if ("EVIDENCE" %in% required) trim_audit_field(table$data$EVIDENCE) else rep("", length(values))
-  list(values = replace(values[selected], is.na(selected), ""), rows = input$rows[selected], column = column,
-       evidence = replace(evidence[selected], is.na(selected), ""))
+  sources <- list(values = replace(values[selected], is.na(selected), ""), rows = input$rows[selected], column = column,
+                  evidence = replace(evidence[selected], is.na(selected), ""))
+  if (signoff) sources$signoff <- read_month_signoff(input, which(nzchar(values)), selected)
+  sources
+}
+
+month_model_display <- function(report) {
+  list(people = round(report[["Model estimate"]]),
+       lower = pmax(0, floor(report[["Interval lower"]])),
+       upper = ceiling(report[["Interval upper"]]))
 }
 
 month_release <- function(report, state, sources) {
@@ -44,23 +106,25 @@ month_release <- function(report, state, sources) {
   release$Source <- ifelse(published, "Published state", "")
   release$Source[modeled] <- paste0("Model: ", ascii_tolower(report[["Model choice"]][modeled]))
   release$People <- ifelse(published, state$ESTIMATE_N, NA_real_)
-  release$People[modeled] <- round(report[["Model estimate"]][modeled])
+  display <- month_model_display(report)
+  release$People[modeled] <- display$people[modeled]
   release[["Margin of error (people)"]] <- ifelse(published, state$MOE90_N, NA_real_)
-  lower <- floor(report[["Interval lower"]])
-  release[["Interval lower (people)"]] <- ifelse(modeled, pmax(0, lower), NA_real_)
-  release[["Interval upper (people)"]] <- ifelse(modeled, ceiling(report[["Interval upper"]]), NA_real_)
+  release[["Interval lower (people)"]] <- ifelse(modeled, display$lower, NA_real_)
+  release[["Interval upper (people)"]] <- ifelse(modeled, display$upper, NA_real_)
   release[["Confidence (%)"]] <- ifelse(published, 90, ifelse(modeled, 95, NA_real_))
   release[["Overlap radius"]] <- ifelse(modeled, state$RADIUS, NA_real_)
   steps <- report[["Checks to complete"]]
   steps[!nzchar(steps)] <- "Choose a source."
   steps[published | modeled] <- ""
-  steps[modeled & lower < 0] <- "The model interval extends below zero. The lower bound is shown as 0 people."
+  steps[modeled & report[["Interval lower"]] < 0] <-
+    "The model interval extends below zero. The lower bound is shown as 0 people."
   release[["Next step"]] <- steps
   release$Evidence <- sources$evidence
+  release[names(sources$signoff)] <- sources$signoff
   release
 }
 
-month_release_markdown <- function(report, inputs) {
+month_release_markdown <- function(report, inputs, signoff = FALSE, checksums = NULL) {
   margin <- !is.na(report[["Margin of error (people)"]])
   interval <- !is.na(report[["Interval lower (people)"]])
   has_margin <- any(margin)
@@ -69,7 +133,7 @@ month_release_markdown <- function(report, inputs) {
              if (has_margin) "Published state counts keep their 90% margin of error.",
              if (has_interval) c("Model results use a 95% interval.",
                                  "The model uses 90% input margins and assumes zero covariance between county errors."),
-             paste0("Input files: ", paste(basename(inputs), collapse = ", "), "."))
+             if (!signoff) paste0("Input files: ", paste(basename(inputs), collapse = ", "), "."))
   package <- environment(audit_month)
   if (isNamespace(package)) {
     notes <- c(notes, paste0("benchmarkaudit version ", getNamespaceVersion(package), "."))
@@ -96,6 +160,30 @@ month_release_markdown <- function(report, inputs) {
   }
   for (column in c("Next step", "Evidence")) {
     if (any(nzchar(report[[column]]))) table[[column]] <- report[[column]]
+  }
+  if (signoff) {
+    # The file names and shared sign-off fields appear once above the table.
+    escape <- function(text) {
+      text <- gsub("&", "&amp;", text, fixed = TRUE)
+      text <- gsub("<", "&lt;", text, fixed = TRUE)
+      text <- gsub(">", "&gt;", text, fixed = TRUE)
+      gsub("([\\\\`*_\\[\\]~])", "\\\\\\1", text, perl = TRUE)
+    }
+    data_paths <- inputs[1:2]
+    notes <- c(notes, paste0(c("County", "State"), " CSV ", escape(basename(data_paths)),
+                              " has MD5 ", checksums, "."),
+               paste0("Source choices come from ", escape(basename(inputs[3L])), "."))
+    ready <- report[["Release status"]] == "Ready to publish"
+    labels <- c("Reviewer", "Confirmation date", "Input version")
+    for (i in seq_along(month_signoff_columns)) {
+      column <- month_signoff_columns[i]
+      values <- unique(report[[column]][ready])
+      if (length(values) == 1L) {
+        notes <- c(notes, paste0(labels[i], " for ready rows is ", escape(values), "."))
+      } else if (length(values) > 1L) {
+        table[[column]] <- report[[column]]
+      }
+    }
   }
   list(table = table, notes = notes)
 }

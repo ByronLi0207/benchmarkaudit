@@ -1,9 +1,10 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {spawn} = require("node:child_process");
+const {execFileSync, spawn} = require("node:child_process");
 const {once} = require("node:events");
-const {mkdir, mkdtemp, readFile, rm} = require("node:fs/promises");
+const {mkdtemp, readFile, rm} = require("node:fs/promises");
+const {tmpdir} = require("node:os");
 const {join} = require("node:path");
 const {setTimeout: pause} = require("node:timers/promises");
 const {pathToFileURL} = require("node:url");
@@ -44,9 +45,7 @@ function connect(socket) {
 }
 
 async function run() {
-  const scratch = join(root, ".build");
-  await mkdir(scratch, {recursive: true});
-  const profile = await mkdtemp(join(scratch, "chart-browser-"));
+  const profile = await mkdtemp(join(tmpdir(), "benchmarkaudit-chart-"));
   const browser = spawn(chrome, [
     "--headless=new", "--no-first-run", "--disable-breakpad", "--disable-crash-reporter",
     "--remote-debugging-port=0", "--window-size=1280,1100", "--user-data-dir=" + profile, pageUrl
@@ -140,6 +139,65 @@ async function run() {
       }
       console.log(width + "px: chart, slider endpoints, and labels are usable in both views.");
     }
+
+    const cliResult = `
+      for (file in list.files("R", pattern = "[.]R$", full.names = TRUE)) source(file)
+      x <- as.numeric(gsub(",", "", commandArgs(TRUE), fixed = TRUE))
+      row <- audit_row(audit_table(data.frame(estimate = x[1], se = x[2]), x[3], x[4], x[5]))
+      numbers <- unlist(row[c("adopted_center", "adopted_lower", "adopted_upper", "width_reduction")])
+      cat(row$choice, format(numbers, digits = 17, trim = TRUE), sep = "\\t")
+    `;
+    const cases = [
+      ["12,500", "607.956832", "12,660", "607.956832", "0"],
+      ["12,500", "607.956832", "12,660", "800", "1"],
+      ["12,500", "900", "12,660", "250", "0.6"],
+      ["12,500", "100", "18,800", "150", "0.5"],
+      ["12,500", "608", "12,500", "608", "1"]
+    ];
+    const verdicts = {
+      direct: "the direct total",
+      benchmark: "the benchmark alone",
+      weighted: "a weighted total",
+      review: "Check the period and coverage"
+    };
+    for (const inputs of cases) {
+      const [choice, center, lower, upper, reduction] = execFileSync(
+        process.env.R_SCRIPT || "Rscript", ["--vanilla", "-e", cliResult, ...inputs],
+        {cwd: root, encoding: "utf8"}).trim().split("\t");
+      const result = await evaluate((inputs) => {
+        const inputIds = ["direct", "direct-se", "benchmark", "benchmark-se", "radius"];
+        inputs.forEach((value, index) => {
+          document.getElementById("own-" + inputIds[index]).value = value;
+        });
+        document.getElementById("total-form").requestSubmit();
+        const text = (id) => document.getElementById("own-" + id).textContent;
+        return {
+          verdict: text("verdict"),
+          numbers: ["center", "lower", "upper"].map(text).map(Number),
+          width: text("width"),
+          visible: !document.getElementById("own-interval").hidden
+        };
+      }, inputs);
+      assert.ok(result.visible && result.verdict.includes(verdicts[choice]), JSON.stringify(result));
+      for (const [index, expected] of [center, lower, upper].entries()) {
+        assert.ok(Math.abs(result.numbers[index] - Number(expected)) < 0.0051, JSON.stringify(result));
+      }
+      if (Number(reduction) < 1e-12) {
+        assert.match(result.width, /same width/);
+      } else {
+        assert.ok(Math.abs(parseFloat(result.width.match(/[\d.]+%/)[0]) - 100 * Number(reduction)) < 0.0051, result.width);
+      }
+    }
+    const invalid = await evaluate(() => {
+      document.getElementById("own-direct").value = "1,2";
+      document.getElementById("total-form").requestSubmit();
+      return {
+        verdict: document.getElementById("own-verdict").textContent,
+        hidden: document.getElementById("own-interval").hidden
+      };
+    });
+    assert.ok(invalid.hidden && invalid.verdict.includes("Regional total needs a number"), JSON.stringify(invalid));
+    console.log("Own totals: five browser results match the R command and invalid grouping is rejected.");
   } finally {
     socket?.close();
     if (!spawnError && browser.exitCode === null) {

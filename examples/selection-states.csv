@@ -1,0 +1,17 @@
+PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N,COUNTY_CALIBRATED,COUNTY_ERROR_ASSUMPTION,COUNTY_ERROR_BASIS,RADIUS,RADIUS_BASIS
+2023-12,04,04000,Uninsured,People under 65,"12,260","1,000",yes,unknown,,1,
+2023-12,04,04000,Uninsured,People under 65 at or below 138% of poverty,"4,904",600,yes,unknown,,1,
+2023-12,35,35000,Uninsured,People under 65,"8,660",650,yes,unknown,,1,
+2023-12,35,35000,Uninsured,People under 65 at or below 138% of poverty,"3,464",390,yes,unknown,,1,
+2023-12,40,40000,Uninsured,People under 65,"10,260",700,yes,unknown,,1,
+2023-12,40,40000,Uninsured,People under 65 at or below 138% of poverty,"4,104",420,yes,unknown,,1,
+2023-12,48,48000,Uninsured,People under 65,"22,260","1,500",yes,unknown,,1,
+2023-12,48,48000,Uninsured,People under 65 at or below 138% of poverty,"8,904",900,yes,unknown,,1,
+2024-12,04,04000,Uninsured,People under 65,"12,660","1,000",no,uncorrelated,Synthetic independent county samples,0,Synthetic separate state sample
+2024-12,04,04000,Uninsured,People under 65 at or below 138% of poverty,"5,000",600,yes,unknown,,1,
+2024-12,35,35000,Uninsured,People under 65,"8,900",650,yes,unknown,,1,
+2024-12,35,35000,Uninsured,People under 65 at or below 138% of poverty,"3,560",390,yes,unknown,,1,
+2024-12,40,40000,Uninsured,People under 65,"10,500",700,yes,unknown,,1,
+2024-12,40,40000,Uninsured,People under 65 at or below 138% of poverty,"4,200",420,yes,unknown,,1,
+2024-12,48,48000,Uninsured,People under 65,"22,500","1,500",yes,unknown,,1,
+2024-12,48,48000,Uninsured,People under 65 at or below 138% of poverty,"9,000",900,yes,unknown,,1,

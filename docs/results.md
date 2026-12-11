@@ -344,6 +344,77 @@ Use `brief.csv` as the last argument for a fixed header that includes `Next
 step`, `Evidence` and the original state GEOID. The column names and order
 stay the same even when all groups are pending.
 
+## Fill in source choices and record signoff
+
+This example uses synthetic uninsured counts for two years, four states and
+two populations under age 65. The 128 county rows and 16 state rows use people
+for counts and 90% margins of error. Run from the root of the checkout.
+
+```sh
+Rscript --vanilla examples/review-month.R examples/selection-counties.csv examples/selection-states.csv review.csv
+Rscript --vanilla examples/review-month.R --selection examples/selection-counties.csv examples/selection-states.csv review.csv choices.csv
+```
+
+```text
+15 of 16 groups need review.
+Wrote review.csv
+16 groups need a source choice. 15 have open model checks.
+Wrote choices.csv
+```
+
+Use a monthly review CSV from the same county and state inputs. The command
+checks the review against the current inputs by group key. Each choice row
+shows the published state count and margin, the model count and 95% bounds
+when the model checks are clear, and the next step. Model figures use the same
+rounding as the release. Use `choices.md` as the output path for a short table
+to read. The fillable sheet uses `choices.csv`.
+
+| Release period | State FIPS | Measure | Population | Published people | 90% margin | Model people | 95% interval | Next step |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2024-12 | 04 | Uninsured | People under 65 | 12,660 | 1,000 | 12,580 | 11,737 to 13,423 | Choose a source. |
+| 2024-12 | 48 | Uninsured | People under 65 | 22,500 | 1,500 |  |  | Use the published design variance for calibrated county estimates. Check the county error covariance. |
+
+Import `Release period` and `State FIPS` as Text in Excel to keep month keys
+and leading zeros. Save as CSV UTF-8. Keep the keys and the one filled cell in
+`Reviewed inputs (MD5)`. It identifies the county and state files in that
+order. If either file changes, run the review and create a new choices sheet.
+
+Fill in `source` and `Evidence` for the two rows shown. Use `model` and
+`Synthetic sample split note` for state `04`. Use `published state` and
+`Synthetic release table B2` for state `48`. For both rows, enter
+`Release reviewer 01` in `Reviewer`, `12/10/2026` in `Confirmed on`, and
+`Example release 2024 r2` in `Input version`. Keep other source cells blank.
+Pass the saved sheet to the release command with `--signed`.
+
+```sh
+Rscript --vanilla examples/review-month.R --signed examples/selection-counties.csv examples/selection-states.csv choices.csv release.md
+```
+
+```text
+2 of 16 groups ready to publish. 14 need review.
+Wrote release.md
+```
+
+The release has these notes above the table. It also lists the two input file
+names and their MD5 checksums.
+
+```text
+Reviewer for ready rows is Release reviewer 01.
+Confirmation date for ready rows is 2026-12-10.
+Input version for ready rows is Example release 2024 r2.
+```
+
+| Release period | State FIPS | Measure | Population | Release status | Source | People | Uncertainty | Next step | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2024-12 | 04 | Uninsured | People under 65 | Ready to publish | Model: weighted total | 12,580 | 95% interval 11,737 to 13,423 |  | Synthetic sample split note |
+| 2024-12 | 48 | Uninsured | People under 65 | Ready to publish | Published state | 22,500 | 90% margin +/- 1,500 |  | Synthetic release table B2 |
+
+Use `release.csv` for a UTF-8 table with signoff fields on the selected rows.
+The release leaves groups with blank sources pending. You can also add the
+four signoff fields to an existing source choices CSV. Give a full date for
+each selected row and a version label covering both input files. For an
+ordinary release, pass the filled choices sheet to the regular release command.
+
 ## Use a regional model with a prior
 
 Use `cchs_example()` to load a regional model with a Gaussian prior and a full
@@ -455,6 +526,11 @@ coverage” chart. The default chart reports the following.
 ```text
 For nominal 95% intervals, coverage is 84.30% under independence, 95.00% with known covariance, and 95.00% for the budget-only interval.
 ```
+
+Below the chart, use **Check your own total** to enter a regional total, a
+published total, their standard errors and the overlap radius. Use consistent
+units. The result gives the same model choice and 95% interval as the regional
+CSV command for those inputs.
 
 ## Run the package tests
 

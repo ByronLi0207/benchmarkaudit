@@ -1,0 +1,129 @@
+PERIOD,STATEFP,GEOID,INDICATOR,UNIVERSE,ESTIMATE_N,MOE90_N
+2023-12,04,04001,Uninsured,People under 65,"1,170",300
+2023-12,04,04003,Uninsured,People under 65,"1,270",300
+2023-12,04,04005,Uninsured,People under 65,"1,370",300
+2023-12,04,04007,Uninsured,People under 65,"1,470",300
+2023-12,04,04009,Uninsured,People under 65,"1,570",400
+2023-12,04,04011,Uninsured,People under 65,"1,670",400
+2023-12,04,04013,Uninsured,People under 65,"1,770",400
+2023-12,04,04015,Uninsured,People under 65,"1,970",400
+2023-12,04,04001,Uninsured,People under 65 at or below 138% of poverty,468,180
+2023-12,04,04003,Uninsured,People under 65 at or below 138% of poverty,508,180
+2023-12,04,04005,Uninsured,People under 65 at or below 138% of poverty,548,180
+2023-12,04,04007,Uninsured,People under 65 at or below 138% of poverty,588,180
+2023-12,04,04009,Uninsured,People under 65 at or below 138% of poverty,628,240
+2023-12,04,04011,Uninsured,People under 65 at or below 138% of poverty,668,240
+2023-12,04,04013,Uninsured,People under 65 at or below 138% of poverty,708,240
+2023-12,04,04015,Uninsured,People under 65 at or below 138% of poverty,788,240
+2023-12,35,35001,Uninsured,People under 65,720,300
+2023-12,35,35003,Uninsured,People under 65,820,300
+2023-12,35,35005,Uninsured,People under 65,920,300
+2023-12,35,35007,Uninsured,People under 65,"1,020",300
+2023-12,35,35009,Uninsured,People under 65,"1,120",400
+2023-12,35,35011,Uninsured,People under 65,"1,220",400
+2023-12,35,35013,Uninsured,People under 65,"1,320",400
+2023-12,35,35015,Uninsured,People under 65,"1,520",400
+2023-12,35,35001,Uninsured,People under 65 at or below 138% of poverty,288,180
+2023-12,35,35003,Uninsured,People under 65 at or below 138% of poverty,328,180
+2023-12,35,35005,Uninsured,People under 65 at or below 138% of poverty,368,180
+2023-12,35,35007,Uninsured,People under 65 at or below 138% of poverty,408,180
+2023-12,35,35009,Uninsured,People under 65 at or below 138% of poverty,448,240
+2023-12,35,35011,Uninsured,People under 65 at or below 138% of poverty,488,240
+2023-12,35,35013,Uninsured,People under 65 at or below 138% of poverty,528,240
+2023-12,35,35015,Uninsured,People under 65 at or below 138% of poverty,608,240
+2023-12,40,40001,Uninsured,People under 65,920,300
+2023-12,40,40003,Uninsured,People under 65,"1,020",300
+2023-12,40,40005,Uninsured,People under 65,"1,120",300
+2023-12,40,40007,Uninsured,People under 65,"1,220",300
+2023-12,40,40009,Uninsured,People under 65,"1,320",400
+2023-12,40,40011,Uninsured,People under 65,"1,420",400
+2023-12,40,40013,Uninsured,People under 65,"1,520",400
+2023-12,40,40015,Uninsured,People under 65,"1,720",400
+2023-12,40,40001,Uninsured,People under 65 at or below 138% of poverty,368,180
+2023-12,40,40003,Uninsured,People under 65 at or below 138% of poverty,408,180
+2023-12,40,40005,Uninsured,People under 65 at or below 138% of poverty,448,180
+2023-12,40,40007,Uninsured,People under 65 at or below 138% of poverty,488,180
+2023-12,40,40009,Uninsured,People under 65 at or below 138% of poverty,528,240
+2023-12,40,40011,Uninsured,People under 65 at or below 138% of poverty,568,240
+2023-12,40,40013,Uninsured,People under 65 at or below 138% of poverty,608,240
+2023-12,40,40015,Uninsured,People under 65 at or below 138% of poverty,688,240
+2023-12,48,48001,Uninsured,People under 65,"2,420",300
+2023-12,48,48003,Uninsured,People under 65,"2,520",300
+2023-12,48,48005,Uninsured,People under 65,"2,620",300
+2023-12,48,48007,Uninsured,People under 65,"2,720",300
+2023-12,48,48009,Uninsured,People under 65,"2,820",400
+2023-12,48,48011,Uninsured,People under 65,"2,920",400
+2023-12,48,48013,Uninsured,People under 65,"3,020",400
+2023-12,48,48015,Uninsured,People under 65,"3,220",400
+2023-12,48,48001,Uninsured,People under 65 at or below 138% of poverty,968,180
+2023-12,48,48003,Uninsured,People under 65 at or below 138% of poverty,"1,008",180
+2023-12,48,48005,Uninsured,People under 65 at or below 138% of poverty,"1,048",180
+2023-12,48,48007,Uninsured,People under 65 at or below 138% of poverty,"1,088",180
+2023-12,48,48009,Uninsured,People under 65 at or below 138% of poverty,"1,128",240
+2023-12,48,48011,Uninsured,People under 65 at or below 138% of poverty,"1,168",240
+2023-12,48,48013,Uninsured,People under 65 at or below 138% of poverty,"1,208",240
+2023-12,48,48015,Uninsured,People under 65 at or below 138% of poverty,"1,288",240
+2024-12,04,04001,Uninsured,People under 65,"1,200",300
+2024-12,04,04003,Uninsured,People under 65,"1,300",300
+2024-12,04,04005,Uninsured,People under 65,"1,400",300
+2024-12,04,04007,Uninsured,People under 65,"1,500",300
+2024-12,04,04009,Uninsured,People under 65,"1,600",400
+2024-12,04,04011,Uninsured,People under 65,"1,700",400
+2024-12,04,04013,Uninsured,People under 65,"1,800",400
+2024-12,04,04015,Uninsured,People under 65,"2,000",400
+2024-12,04,04001,Uninsured,People under 65 at or below 138% of poverty,480,180
+2024-12,04,04003,Uninsured,People under 65 at or below 138% of poverty,520,180
+2024-12,04,04005,Uninsured,People under 65 at or below 138% of poverty,560,180
+2024-12,04,04007,Uninsured,People under 65 at or below 138% of poverty,600,180
+2024-12,04,04009,Uninsured,People under 65 at or below 138% of poverty,640,240
+2024-12,04,04011,Uninsured,People under 65 at or below 138% of poverty,680,240
+2024-12,04,04013,Uninsured,People under 65 at or below 138% of poverty,720,240
+2024-12,04,04015,Uninsured,People under 65 at or below 138% of poverty,800,240
+2024-12,35,35001,Uninsured,People under 65,750,300
+2024-12,35,35003,Uninsured,People under 65,850,300
+2024-12,35,35005,Uninsured,People under 65,950,300
+2024-12,35,35007,Uninsured,People under 65,"1,050",300
+2024-12,35,35009,Uninsured,People under 65,"1,150",400
+2024-12,35,35011,Uninsured,People under 65,"1,250",400
+2024-12,35,35013,Uninsured,People under 65,"1,350",400
+2024-12,35,35015,Uninsured,People under 65,"1,550",400
+2024-12,35,35001,Uninsured,People under 65 at or below 138% of poverty,300,180
+2024-12,35,35003,Uninsured,People under 65 at or below 138% of poverty,340,180
+2024-12,35,35005,Uninsured,People under 65 at or below 138% of poverty,380,180
+2024-12,35,35007,Uninsured,People under 65 at or below 138% of poverty,420,180
+2024-12,35,35009,Uninsured,People under 65 at or below 138% of poverty,460,240
+2024-12,35,35011,Uninsured,People under 65 at or below 138% of poverty,500,240
+2024-12,35,35013,Uninsured,People under 65 at or below 138% of poverty,540,240
+2024-12,35,35015,Uninsured,People under 65 at or below 138% of poverty,620,240
+2024-12,40,40001,Uninsured,People under 65,950,300
+2024-12,40,40003,Uninsured,People under 65,"1,050",300
+2024-12,40,40005,Uninsured,People under 65,"1,150",300
+2024-12,40,40007,Uninsured,People under 65,"1,250",300
+2024-12,40,40009,Uninsured,People under 65,"1,350",400
+2024-12,40,40011,Uninsured,People under 65,"1,450",400
+2024-12,40,40013,Uninsured,People under 65,"1,550",400
+2024-12,40,40015,Uninsured,People under 65,"1,750",400
+2024-12,40,40001,Uninsured,People under 65 at or below 138% of poverty,380,180
+2024-12,40,40003,Uninsured,People under 65 at or below 138% of poverty,420,180
+2024-12,40,40005,Uninsured,People under 65 at or below 138% of poverty,460,180
+2024-12,40,40007,Uninsured,People under 65 at or below 138% of poverty,500,180
+2024-12,40,40009,Uninsured,People under 65 at or below 138% of poverty,540,240
+2024-12,40,40011,Uninsured,People under 65 at or below 138% of poverty,580,240
+2024-12,40,40013,Uninsured,People under 65 at or below 138% of poverty,620,240
+2024-12,40,40015,Uninsured,People under 65 at or below 138% of poverty,700,240
+2024-12,48,48001,Uninsured,People under 65,"2,450",300
+2024-12,48,48003,Uninsured,People under 65,"2,550",300
+2024-12,48,48005,Uninsured,People under 65,"2,650",300
+2024-12,48,48007,Uninsured,People under 65,"2,750",300
+2024-12,48,48009,Uninsured,People under 65,"2,850",400
+2024-12,48,48011,Uninsured,People under 65,"2,950",400
+2024-12,48,48013,Uninsured,People under 65,"3,050",400
+2024-12,48,48015,Uninsured,People under 65,"3,250",400
+2024-12,48,48001,Uninsured,People under 65 at or below 138% of poverty,980,180
+2024-12,48,48003,Uninsured,People under 65 at or below 138% of poverty,"1,020",180
+2024-12,48,48005,Uninsured,People under 65 at or below 138% of poverty,"1,060",180
+2024-12,48,48007,Uninsured,People under 65 at or below 138% of poverty,"1,100",180
+2024-12,48,48009,Uninsured,People under 65 at or below 138% of poverty,"1,140",240
+2024-12,48,48011,Uninsured,People under 65 at or below 138% of poverty,"1,180",240
+2024-12,48,48013,Uninsured,People under 65 at or below 138% of poverty,"1,220",240
+2024-12,48,48015,Uninsured,People under 65 at or below 138% of poverty,"1,300",240

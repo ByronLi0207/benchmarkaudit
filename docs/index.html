@@ -47,6 +47,27 @@
       </figcaption>
     </figure>
 
+    <section id="own-data" aria-labelledby="own-data-title" hidden>
+      <h2 id="own-data-title">Check your own total</h2>
+      <p>Use the same units for both totals and standard errors. The regional total's standard error is the square root of the sum of the squared standard errors for each region. This assumes zero covariance between regional errors. Use an overlap radius of 1 unless the survey design supports a smaller bound.</p>
+      <form id="total-form">
+        <div class="controls">
+          <label>Regional total <input id="own-direct" inputmode="decimal" size="14" required></label>
+          <label>Regional standard error <input id="own-direct-se" inputmode="decimal" size="14" required></label>
+          <label>Published total <input id="own-benchmark" inputmode="decimal" size="14" required></label>
+          <label>Published standard error <input id="own-benchmark-se" inputmode="decimal" size="14" required></label>
+          <label>Overlap radius <input id="own-radius" inputmode="decimal" size="5" value="1" required></label>
+        </div>
+        <p><button type="submit">Check total</button></p>
+      </form>
+      <p id="own-verdict" role="status"></p>
+      <p id="own-interval" hidden>
+        Model estimate: <strong id="own-center"></strong>.
+        Its 95% interval runs from <strong id="own-lower"></strong> to <strong id="own-upper"></strong> in input units.
+        <span id="own-width"></span>
+      </p>
+    </section>
+
     <p>Try the <a href="https://github.com/ByronLi0207/benchmarkaudit/blob/main/README.md#check-a-regional-total-from-a-csv">regional CSV example</a> or the <a href="https://github.com/ByronLi0207/benchmarkaudit/blob/main/docs/case-sahie-texas.md">Texas uninsured count case</a>.</p>
 
     <section aria-labelledby="references">

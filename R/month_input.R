@@ -1,8 +1,10 @@
-month_period <- function(values, rows, column) {
+month_period <- function(values, rows, column, allow_month = TRUE) {
   normalized <- rep(NA_character_, length(values))
-  monthly <- grepl("^[0-9]{4}-[0-9]{2}$", values)
-  month_dates <- as.Date(paste0(values[monthly], "-01"), format = "%Y-%m-%d")
-  normalized[monthly] <- format(month_dates, "%Y-%m")
+  if (allow_month) {
+    monthly <- grepl("^[0-9]{4}-[0-9]{2}$", values)
+    month_dates <- as.Date(paste0(values[monthly], "-01"), format = "%Y-%m-%d")
+    normalized[monthly] <- format(month_dates, "%Y-%m")
+  }
 
   formats <- c(
     "%Y-%m-%d" = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
@@ -15,8 +17,8 @@ month_period <- function(values, rows, column) {
   }
   invalid <- match(TRUE, is.na(normalized))
   if (!is.na(invalid)) {
-    audit_table_error(rows[invalid], column,
-                      "enter a valid date as YYYY-MM, YYYY-MM-DD, YYYY/MM/DD, or MM/DD/YYYY")
+    formats <- paste0(if (allow_month) "YYYY-MM, ", "YYYY-MM-DD, YYYY/MM/DD, or MM/DD/YYYY")
+    audit_table_error(rows[invalid], column, paste("enter a valid date as", formats))
   }
   normalized
 }
@@ -62,7 +64,8 @@ month_columns <- function(input, required, aliases = character()) {
   list(data = data, labels = stats::setNames(labels, required))
 }
 
-month_key_aliases <- c(RELEASE_MONTH = "PERIOD", STATE_FIPS = "STATEFP",
+month_key_aliases <- c(RELEASE_MONTH = "PERIOD", "RELEASE PERIOD" = "PERIOD",
+                       STATE_FIPS = "STATEFP", "STATE FIPS" = "STATEFP",
                        MEASURE = "INDICATOR", POPULATION = "UNIVERSE")
 month_group_columns <- c("PERIOD", "STATEFP", "INDICATOR", "UNIVERSE")
 
