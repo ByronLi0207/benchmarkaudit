@@ -3,6 +3,8 @@
 This R package helps survey analysts decide whether a published total can make
 regional estimates more precise when both may use some of the same sample.
 
+[Open the overlap demo](https://byronli0207.github.io/benchmarkaudit/).
+
 ## Install
 
 Use R 4.1 or later. The installer also installs `stringi` if needed.
